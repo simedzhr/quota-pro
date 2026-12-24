@@ -12,6 +12,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
   <title>كوطا برو — Suivi des Quotas</title>
   <style>
+    body:not(.admin) .admin-only, body:not(.admin) #new-proj-btn, body:not(.admin) #add-zone-btn, body:not(.admin) #add-crit-btn, body:not(.admin) #commit-btn, body:not(.admin) .crit-edit, body:not(.admin) .step-btn, body:not(.admin) #exp-rst, body:not(.admin) #exp-del, body:not(.admin) #backup-btn { display: none !important; }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
       margin: 0;
@@ -557,6 +558,8 @@
             <p class="sub">تتبّع مشاريع السُنداج والكوطا — كيخدم حتى بلا أنترنيت</p>
           </div>
           <div style="display:flex;gap:6px;">
+            <button id="team-btn" class="icon-btn hidden" title="الفريق" aria-label="الفريق">👥</button>
+            <button id="out-btn" class="icon-btn" title="خروج" aria-label="خروج">⎋</button>
             <button id="backup-btn" class="icon-btn" title="حفظ / استرجاع" aria-label="حفظ البيانات">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             </button>
@@ -656,6 +659,29 @@
         <button id="commit-btn" class="btn-sec">تثبيت اليوم</button>
       </div>
     </section>
+
+    <div id="auth-view" class="view" style="z-index:50;">
+      <div class="main-pad scroll" style="justify-content:center;">
+        <h1 class="h1">كوطا برو</h1>
+        <p id="auth-msg" class="sub">كنحلو...</p>
+        <form id="f-auth" class="card hidden" style="display:flex;flex-direction:column;gap:10px;">
+          <input id="au-name" class="input" placeholder="السمية (فالتسجيل الجديد)" />
+          <input id="au-email" class="input" type="email" required placeholder="E-mail" dir="ltr" />
+          <input id="au-pass" class="input" type="password" required minlength="6" placeholder="كلمة السر (6 حروف على الأقل)" dir="ltr" />
+          <button type="submit" class="btn-primary">دخول</button>
+          <button type="button" id="au-new" class="btn-sec">حساب جديد</button>
+          <button type="button" id="au-reset" class="sub">نسيتي كلمة السر؟</button>
+        </form>
+        <button id="au-out" class="btn-sec hidden">خروج</button>
+      </div>
+    </div>
+
+    <div id="sh-team" class="sheet-bd">
+      <div class="sheet">
+        <div class="sheet-hdr"><h3 class="sheet-title">الفريق</h3><button type="button" class="icon-btn" data-close="sh-team">✕</button></div>
+        <div id="team-body" class="sheet-body scroll"></div>
+      </div>
+    </div>
 
     <!-- NEW PROJECT SHEET -->
     <div id="sh-new" class="sheet-bd">
@@ -827,11 +853,25 @@
     </div>
   </div>
 
-  <script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
+    import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
+    import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, collection, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, onSnapshot, increment } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
+
+    const fb = initializeApp({
+      apiKey: "AIzaSyAVbyITdx2lLTJQ1AjrBaTZEmrM1QhPKFQ",
+      authDomain: "quota-pro-c1507.firebaseapp.com",
+      projectId: "quota-pro-c1507",
+      storageBucket: "quota-pro-c1507.firebasestorage.app",
+      messagingSenderId: "880605665262",
+      appId: "1:880605665262:web:9ea3a7decb5907ccda20ff"
+    });
+    const auth = getAuth(fb);
+    const db = initializeFirestore(fb, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
-      });
+      let had = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) location.reload(); had = true; });
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
 
     const uid = (p = 'id') => `${p}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -848,15 +888,6 @@
       return list;
     }
 
-    const SEED = [{
-      id: 'proj-1',
-      name: 'مشروع جديد (جاهز للتعبئة)',
-      updatedAt: Date.now(),
-      notes: '',
-      activeZoneIdx: 0,
-      zones: [{ id: 'z-1', name: 'Urbain', criteria: makeCriteria({ g: true, a: true, c: true, o: true, p: true }), logs: [] }]
-    }];
-
     const STORE = 'quota_pro_pwa_v1';
     const MODE = 'quota_pro_pwa_mode';
     let projects = [];
@@ -866,20 +897,55 @@
     let editCid = null;
     let picks = {};
     let toastT = null;
+    let me = null, isAdmin = false, raw = [], logs = [], unsubs = [], logUnsub = null, logPid = null;
 
-    try {
-      const s = localStorage.getItem(STORE);
-      projects = s ? JSON.parse(s) : JSON.parse(JSON.stringify(SEED));
-      const m = localStorage.getItem(MODE);
-      if (m === 'dark' || m === 'light') mode = m;
-    } catch (_) { projects = JSON.parse(JSON.stringify(SEED)); }
+    try { const m = localStorage.getItem(MODE); if (m === 'dark' || m === 'light') mode = m; } catch (_) {}
+    const saveMode = () => { try { localStorage.setItem(MODE, mode); } catch (_) {} };
 
-    const save = () => {
-      try { localStorage.setItem(STORE, JSON.stringify(projects)); localStorage.setItem(MODE, mode); } catch (_) {}
+    // Firestore writes are queued offline: never await them in the UI.
+    const run = (promise) => promise.catch((e) => { console.error(e); toast(e.code === 'permission-denied' ? 'ما عندكش الصلاحية' : 'وقع مشكل فالحفظ'); });
+    const pref = (pid) => doc(db, 'projects', pid);
+    const lref = (pid, lid) => doc(db, 'projects', pid, 'logs', lid);
+
+    // Stored form: structure in zones (quota, real), live "added" counters in add.{rowId}
+    function view(d) {
+      return { ...d, zones: (d.zones || []).map(z => ({ ...z,
+        criteria: z.criteria.map(c => ({ ...c, rows: c.rows.map(r => ({ ...r, added: Number(d.add?.[r.id]) || 0 })) })),
+        logs: d.id === logPid ? logs.filter(l => l.zid === z.id) : [] })) };
+    }
+    const strip = (zones) => zones.map(z => ({ id: z.id, name: z.name, criteria: z.criteria.map(c => ({ id: c.id, name: c.name, rows: c.rows.map(r => ({ id: r.id, label: r.label, quota: Number(r.quota) || 0, real: Number(r.real) || 0 })) })) }));
+    const saveZones = (p) => run(updateDoc(pref(p.id), { zones: strip(p.zones), updatedAt: Date.now() }));
+    const bump = (p, rid, d) => run(updateDoc(pref(p.id), { [`add.${rid}`]: increment(d), updatedAt: Date.now() }));
+    const toDoc = (p) => {
+      const add = {};
+      p.zones.forEach(z => z.criteria.forEach(c => c.rows.forEach(r => { if (Number(r.added)) add[r.id] = Number(r.added); })));
+      return { name: String(p.name || ''), notes: String(p.notes || ''), updatedAt: p.updatedAt || Date.now(), zones: strip(p.zones), add };
     };
+    async function importProjects(list) {
+      for (const p of list) run(setDoc(pref(p.id || uid('p')), toDoc(p)));
+    }
+
+    function refresh() {
+      projects = raw.map(view);
+      renderHome();
+      if (!activePid) return;
+      if (!getP()) { activePid = null; $('proj-view').classList.remove('open'); return; }
+      // don't redraw under someone who is typing
+      if (!document.activeElement?.matches('.num-in, #pv-notes')) renderProj();
+    }
+
+    function watchLogs(pid) {
+      if (logPid === pid) return;
+      logUnsub?.(); logs = []; logPid = pid;
+      logUnsub = onSnapshot(collection(db, 'projects', pid, 'logs'), (s) => {
+        logs = s.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => b.ts - a.ts);
+        refresh();
+      });
+    }
 
     const getP = () => projects.find(p => p.id === activePid);
-    const getZ = (p) => { if (!p || !p.zones.length) return null; if (p.activeZoneIdx >= p.zones.length) p.activeZoneIdx = 0; return p.zones[p.activeZoneIdx]; };
+    const zoneSel = {};
+    const getZ = (p) => { if (!p || !p.zones.length) return null; p.activeZoneIdx = Math.min(zoneSel[p.id] || 0, p.zones.length - 1); return p.zones[p.activeZoneIdx]; };
     const openS = (id) => $(id).classList.add('open');
     const closeS = (id) => $(id).classList.remove('open');
 
@@ -971,6 +1037,7 @@
       document.querySelectorAll('[data-open]').forEach(el => el.onclick = () => {
         activePid = el.dataset.open;
         vm = 'table';
+        watchLogs(activePid);
         renderProj();
         $('proj-view').classList.add('open');
       });
@@ -982,7 +1049,7 @@
       $('pv-title').textContent = p.name;
       $('pv-zone-name').textContent = z.name;
       $('zone-tabs').innerHTML = p.zones.map((zn, i) => `<button class="chip ${i === p.activeZoneIdx ? 'active' : ''}" data-zi="${i}">${esc(zn.name)}</button>`).join('');
-      document.querySelectorAll('[data-zi]').forEach(b => b.onclick = () => { p.activeZoneIdx = Number(b.dataset.zi); save(); renderProj(); });
+      document.querySelectorAll('[data-zi]').forEach(b => b.onclick = () => { zoneSel[p.id] = Number(b.dataset.zi); renderProj(); });
 
       const st = zoneStats(z);
       $('t-q').textContent = st.quota;
@@ -1094,38 +1161,35 @@
         const [cid, rid, d] = b.dataset.st.split('::');
         const r = z.criteria.find(x => x.id === cid)?.rows.find(x => x.id === rid);
         if (!r || (Number(d) < 0 && r.added <= 0)) return;
-        r.added += Number(d);
-        getP().updatedAt = Date.now();
-        save(); renderProj();
+        bump(getP(), r.id, Number(d));
       });
+      if (!isAdmin) wrap.querySelectorAll('[data-en]').forEach(i => i.readOnly = true);
       wrap.querySelectorAll('[data-en]').forEach(inp => inp.onchange = () => {
         const [cid, rid, f] = inp.dataset.en.split('::');
         const r = z.criteria.find(x => x.id === cid)?.rows.find(x => x.id === rid);
         if (!r) return;
         r[f] = Math.max(0, parseInt(inp.value, 10) || 0);
-        getP().updatedAt = Date.now();
-        save(); renderProj();
+        saveZones(getP()); inp.blur();
       });
     }
 
     function renderLog(p, z) {
       $('pv-notes').value = p.notes || '';
+      $('pv-notes').readOnly = !isAdmin;
       $('pv-log-list').innerHTML = z.logs.length
         ? z.logs.map((l, i) => `
           <div class="log-row">
-            <div><div style="font-weight:700;">#${z.logs.length - i} — ${esc(l.summary)}</div><div class="sub">${rel(l.ts)}</div></div>
-            <button class="badge" style="background:var(--neg-soft);color:var(--neg);" data-ul="${l.id}">إلغاء</button>
+            <div><div style="font-weight:700;">#${z.logs.length - i} — ${esc(l.summary)}</div><div class="sub">${esc(l.by)} • ${rel(l.ts)}${l.committed ? ' • مثبتة ✓' : ''}</div></div>
+            ${!l.committed && (isAdmin || l.uid === me.uid) ? `<button class="badge" style="background:var(--neg-soft);color:var(--neg);" data-ul="${esc(l.id)}">إلغاء</button>` : ''}
           </div>`).join('')
         : `<div class="sub" style="text-align:center;padding:24px 0;">مازال ما تسجلات حتى استمارة</div>`;
       document.querySelectorAll('[data-ul]').forEach(b => b.onclick = () => {
         const l = z.logs.find(x => x.id === b.dataset.ul); if (!l) return;
-        (l.picks || []).forEach(pk => {
-          const r = z.criteria.find(x => x.id === pk.cid)?.rows.find(x => x.id === pk.rid);
-          if (r && r.added > 0) r.added -= 1;
-        });
-        z.logs = z.logs.filter(x => x.id !== l.id);
-        p.updatedAt = Date.now();
-        save(); renderProj(); toast('تم إلغاء الاستمارة');
+        const batch = writeBatch(db), upd = { updatedAt: Date.now() };
+        (l.picks || []).forEach(rid => upd[`add.${rid}`] = increment(-1));
+        batch.update(pref(p.id), upd);
+        batch.delete(lref(p.id, l.id));
+        run(batch.commit()); toast('تم إلغاء الاستمارة');
       });
     }
 
@@ -1174,7 +1238,7 @@
     }
 
     // Wiring
-    $('theme-btn').onclick = () => { mode = mode === 'dark' ? 'light' : 'dark'; save(); applyMode(); };
+    $('theme-btn').onclick = () => { mode = mode === 'dark' ? 'light' : 'dark'; saveMode(); applyMode(); };
     $('new-proj-btn').onclick = () => openS('sh-new');
     $('backup-btn').onclick = () => openS('sh-bk');
     document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => closeS(b.dataset.close));
@@ -1195,18 +1259,18 @@
       const criteria = makeCriteria({ g: $('nc-g').checked, a: $('nc-a').checked, c: $('nc-c').checked, o: $('nc-o').checked, oo: $('nc-o-opts').value, p: $('nc-p').checked, po: $('nc-p-opts').value });
       if (!criteria.length) return toast('اختار معيار واحد على الأقل');
       const p = { id: uid('p'), name, updatedAt: Date.now(), notes: '', activeZoneIdx: 0, zones: [{ id: uid('z'), name: zn, criteria, logs: [] }] };
-      projects.unshift(p); save(); closeS('sh-new'); e.target.reset();
+      run(setDoc(pref(p.id), toDoc(p))); closeS('sh-new'); e.target.reset();
       $('np-zone').value = 'Urbain';
       $('nc-o-opts').value = 'INWI, Maroc Telecom, Orange';
       $('nc-p-opts').value = 'Prepaid, Postpaid, Hybrid (Flexi;Yoxo;Liberté)';
-      renderHome(); activePid = p.id; vm = 'table'; renderProj(); $('proj-view').classList.add('open');
+      activePid = p.id; vm = 'table'; watchLogs(p.id); refresh(); $('proj-view').classList.add('open');
       toast('تم إنشاء المشروع ✓');
     };
 
     $('pv-back').onclick = () => { activePid = null; $('proj-view').classList.remove('open'); renderHome(); };
     $('pv-ctrl').onclick = () => { if ($('ctrl-box').innerHTML.trim()) $('ctrl-box').classList.toggle('hidden'); };
     document.querySelectorAll('.vm-btn').forEach(b => b.onclick = () => { vm = b.dataset.vm; renderProj(); });
-    $('pv-notes').oninput = (e) => { const p = getP(); if (p) { p.notes = e.target.value; p.updatedAt = Date.now(); save(); } };
+    $('pv-notes').onchange = (e) => { const p = getP(); if (p && isAdmin) run(updateDoc(pref(p.id), { notes: e.target.value, updatedAt: Date.now() })); };
 
     $('add-zone-btn').onclick = () => {
       const p = getP(); if (!p) return;
@@ -1218,8 +1282,8 @@
       const p = getP(), nm = $('az-name').value.trim(); if (!p || !nm) return;
       const tpl = getZ(p);
       p.zones.push({ id: uid('z'), name: nm, criteria: tpl.criteria.map(c => ({ id: uid('c'), name: c.name, rows: c.rows.map(r => ({ id: uid('r'), label: r.label, quota: 0, real: 0, added: 0 })) })), logs: [] });
-      p.activeZoneIdx = p.zones.length - 1; p.updatedAt = Date.now();
-      save(); closeS('sh-zone'); renderProj(); toast(`تزادت "${nm}" ✓`);
+      zoneSel[p.id] = p.zones.length - 1;
+      closeS('sh-zone'); saveZones(p); toast(`تزادت "${nm}" ✓`);
     };
 
     $('rec-btn').onclick = openRec;
@@ -1228,11 +1292,14 @@
       z.criteria.forEach(c => {
         const rid = picks[c.id]; if (!rid) return;
         const r = c.rows.find(x => x.id === rid);
-        if (r) { r.added += 1; pk.push({ cid: c.id, rid }); lbls.push(r.label); }
+        if (r) { pk.push(rid); lbls.push(r.label); }
       });
       if (!pk.length) return toast('اختار خانة واحدة على الأقل');
-      z.logs.unshift({ id: uid('l'), summary: lbls.join(' • '), picks: pk, ts: Date.now() });
-      p.updatedAt = Date.now(); save(); closeS('sh-rec'); renderProj(); toast('تسجّلات الاستمارة (+1) ✓');
+      const batch = writeBatch(db), upd = { updatedAt: Date.now() };
+      pk.forEach(rid => upd[`add.${rid}`] = increment(1));
+      batch.update(pref(p.id), upd);
+      batch.set(lref(p.id, uid('l')), { zid: z.id, summary: lbls.join(' • '), picks: pk, ts: Date.now(), uid: me.uid, by: me.displayName || me.email, committed: false });
+      run(batch.commit()); closeS('sh-rec'); toast('تسجّلات الاستمارة (+1) ✓');
     };
 
     $('add-crit-btn').onclick = () => openCrit(null);
@@ -1252,22 +1319,40 @@
       } else {
         z.criteria.push({ id: uid('c'), name, rows: labels.map(l => ({ id: uid('r'), label: l, quota: 0, real: 0, added: 0 })) });
       }
-      p.updatedAt = Date.now(); save(); closeS('sh-crit'); renderProj(); toast('تم حفظ المعيار ✓');
+      closeS('sh-crit'); saveZones(p); toast('تم حفظ المعيار ✓');
     };
     $('cf-del').onclick = () => {
       if (!editCid) return;
       const p = getP(), z = getZ(p);
       z.criteria = z.criteria.filter(x => x.id !== editCid);
-      p.updatedAt = Date.now(); save(); closeS('sh-crit'); renderProj(); toast('تم حذف المعيار');
+      closeS('sh-crit'); saveZones(p); toast('تم حذف المعيار');
     };
+
+    // Move (or clear) the current Ajouté of a zone. Uses increments so +1s still in transit are kept.
+    function settle(p, z, keep) {
+      const moved = [];
+      z.criteria.forEach(c => c.rows.forEach(r => { if (r.added) moved.push([r.id, r.added]); }));
+      const ids = z.logs.filter(l => !l.committed).map(l => l.id).slice(0, 400);
+      const apply = (sign) => {
+        const zones = strip(projects.find(x => x.id === p.id).zones);
+        const upd = { updatedAt: Date.now() };
+        if (keep) zones.find(x => x.id === z.id).criteria.forEach(c => c.rows.forEach(r => { const m = moved.find(x => x[0] === r.id); if (m) r.real += sign * m[1]; }));
+        upd.zones = zones;
+        moved.forEach(([rid, n]) => upd[`add.${rid}`] = increment(-sign * n));
+        const batch = writeBatch(db);
+        batch.update(pref(p.id), upd);
+        ids.forEach(id => batch.update(lref(p.id, id), { committed: sign === 1 }));
+        run(batch.commit());
+      };
+      apply(1);
+      return () => apply(-1);
+    }
 
     $('commit-btn').onclick = () => {
       const p = getP(), z = getZ(p);
       if (!z.criteria.some(c => c.rows.some(r => r.added > 0))) return toast('عمود Ajouté (+) خاوي');
-      const snap = JSON.parse(JSON.stringify(z.criteria));
-      z.criteria.forEach(c => c.rows.forEach(r => { r.real += r.added; r.added = 0; }));
-      p.updatedAt = Date.now(); save(); renderProj();
-      toast('تحوّل Ajouté لـ Réalisation ✓', () => { z.criteria = snap; save(); renderProj(); });
+      const undo = settle(p, z, true);
+      toast('تحوّل Ajouté لـ Réalisation ✓', undo);
     };
 
     $('pv-menu-btn').onclick = () => openS('sh-exp');
@@ -1291,16 +1376,15 @@
       closeS('sh-exp'); toast('تم تحميل CSV ✓');
     };
     $('exp-rst').onclick = () => {
-      const p = getP(), z = getZ(p), snap = JSON.parse(JSON.stringify(z.criteria));
-      z.criteria.forEach(c => c.rows.forEach(r => r.added = 0));
-      p.updatedAt = Date.now(); save(); closeS('sh-exp'); renderProj();
-      toast('تم تصفير Ajouté (+)', () => { z.criteria = snap; save(); renderProj(); });
+      const p = getP(), undo = settle(p, getZ(p), false);
+      closeS('sh-exp'); toast('تم تصفير Ajouté (+)', undo);
     };
     $('exp-del').onclick = () => {
-      const i = projects.findIndex(x => x.id === activePid); if (i === -1) return;
-      const rem = projects.splice(i, 1)[0];
-      save(); closeS('sh-exp'); activePid = null; $('proj-view').classList.remove('open'); renderHome();
-      toast(`تم حذف "${rem.name}"`, () => { projects.splice(i, 0, rem); save(); renderHome(); });
+      const d = raw.find(x => x.id === activePid); if (!d) return;
+      const { id, ...data } = d;
+      closeS('sh-exp'); activePid = null; $('proj-view').classList.remove('open');
+      run(deleteDoc(pref(id)));
+      toast(`تم حذف "${d.name}"`, () => run(setDoc(pref(id), data)));
     };
 
     $('bk-out').onclick = () => { dl('quota_pro_backup.json', JSON.stringify(projects, null, 2), 'application/json'); closeS('sh-bk'); toast('تم حفظ النسخة ✓'); };
@@ -1311,14 +1395,106 @@
         try {
           const data = JSON.parse(String(fr.result));
           if (!Array.isArray(data)) throw new Error();
-          projects = data; save(); closeS('sh-bk'); renderHome(); toast('تم استرجاع البيانات ✓');
+          importProjects(data); closeS('sh-bk'); toast('تم استرجاع البيانات ✓');
         } catch (_) { toast('ملف غير صالح'); }
       };
       fr.readAsText(f); e.target.value = '';
     };
 
+    // ---- Accounts & team
+    const gate = (msg, { form = false, out = false } = {}) => {
+      $('auth-view').classList.remove('hidden');
+      $('auth-msg').textContent = msg;
+      $('f-auth').classList.toggle('hidden', !form);
+      $('au-out').classList.toggle('hidden', !out);
+    };
+    const AUTH_ERR = { 'auth/invalid-credential': 'E-mail ولا كلمة السر غالطين', 'auth/email-already-in-use': 'هاد E-mail مسجل من قبل', 'auth/weak-password': 'كلمة السر قصيرة', 'auth/network-request-failed': 'ما كاينش الأنترنيت', 'auth/invalid-email': 'E-mail ما صحيحش' };
+    const authFail = (e) => { $('auth-msg').textContent = AUTH_ERR[e.code] || e.code; };
+    let newName = '';
+    $('f-auth').onsubmit = (e) => { e.preventDefault(); signInWithEmailAndPassword(auth, $('au-email').value.trim(), $('au-pass').value).catch(authFail); };
+    $('au-new').onclick = async () => {
+      if (!$('f-auth').reportValidity()) return;
+      newName = $('au-name').value.trim();
+      if (!newName) { $('auth-msg').textContent = 'كتب السمية ديالك'; return; }
+      try {
+        const { user } = await createUserWithEmailAndPassword(auth, $('au-email').value.trim(), $('au-pass').value);
+        await updateProfile(user, { displayName: newName });
+      } catch (err) { authFail(err); }
+    };
+    $('au-reset').onclick = () => {
+      const m = $('au-email').value.trim();
+      if (!m) { $('auth-msg').textContent = 'كتب E-mail ديالك هو الأول'; return; }
+      sendPasswordResetEmail(auth, m).then(() => $('auth-msg').textContent = 'صيفطنا ليك رابط فالإيمايل').catch(authFail);
+    };
+    $('au-out').onclick = $('out-btn').onclick = () => signOut(auth).then(() => location.reload());
+
+    let started = false;
+    function start() {
+      if (started) return; started = true;
+      $('auth-view').classList.add('hidden');
+      unsubs.push(onSnapshot(collection(db, 'projects'), (s) => {
+        raw = s.docs.map(d => ({ ...d.data(), id: d.id }));
+        refresh();
+      }, (e) => gate('ما قدرناش نقراو المعطيات (' + e.code + ')', { out: true })));
+    }
+
+    function watchTeam() {
+      $('team-btn').classList.remove('hidden');
+      unsubs.push(onSnapshot(collection(db, 'members'), (s) => {
+        const list = s.docs.map(d => ({ ...d.data(), id: d.id }));
+        const n = list.filter(m => !m.approved).length;
+        $('team-btn').textContent = n ? `👥${n}` : '👥';
+        $('team-body').innerHTML = list.length ? list.map(m => `
+          <div class="log-row">
+            <div><div style="font-weight:700;">${esc(m.name)}</div><div class="sub">${esc(m.email)}</div></div>
+            <button class="badge ${m.approved ? 'warn' : 'ok'}" data-mid="${esc(m.id)}" data-ok="${m.approved ? 0 : 1}">${m.approved ? 'توقيف' : 'قبول'}</button>
+          </div>`).join('') : '<div class="sub">مازال ما تسجل حتى واحد</div>';
+        document.querySelectorAll('[data-mid]').forEach(b => b.onclick = () => run(updateDoc(doc(db, 'members', b.dataset.mid), { approved: b.dataset.ok === '1' })));
+      }));
+    }
+    $('team-btn').onclick = () => openS('sh-team');
+
+    onAuthStateChanged(auth, async (user) => {
+      me = user;
+      if (!user) return gate('دخل بالحساب ديالك', { form: true });
+      gate('كنحلو...', { out: true });
+      try {
+        const aref = doc(db, 'meta', 'admin');
+        let a = await getDoc(aref);
+        if (!a.exists()) {
+          // The very first account becomes the supervisor; rules refuse any later attempt.
+          try { await setDoc(aref, { uid: user.uid }); } catch (_) {}
+          a = await getDoc(aref);
+        }
+        isAdmin = a.data()?.uid === user.uid;
+        document.body.classList.toggle('admin', isAdmin);
+        if (isAdmin) {
+          watchTeam(); start();
+          // one-time upload of the data this phone had in the old offline version
+          let old = null;
+          try { if (!localStorage.getItem(STORE + '_moved')) old = JSON.parse(localStorage.getItem(STORE)); } catch (_) {}
+          if (Array.isArray(old) && old.length && confirm(`بغيتي تطلع ${old.length} بروجي اللي فهاد التيليفون للأنترنيت؟`)) {
+            importProjects(old); localStorage.setItem(STORE + '_moved', '1');
+          }
+          return;
+        }
+        const mref = doc(db, 'members', user.uid);
+        let asked = false;
+        unsubs.push(onSnapshot(mref, (m) => {
+          if (m.exists() && m.data().approved) return start();
+          if (started) return location.reload();
+          gate('الحساب ديالك كيتسنى القبول ديال المسؤول.', { out: true });
+          if (!m.exists() && !m.metadata.fromCache && !asked) {
+            asked = true;
+            run(setDoc(mref, { name: newName || user.displayName || user.email, email: user.email, approved: false }));
+          }
+        }, (e) => gate('مشكل: ' + e.code, { out: true })));
+      } catch (e) {
+        gate('خاص الأنترنيت فالدخول الأول (' + (e.code || e.message) + ')', { out: true });
+      }
+    });
+
     applyMode();
-    renderHome();
   </script>
 </body>
 </html>
