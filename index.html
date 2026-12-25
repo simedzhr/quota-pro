@@ -578,6 +578,7 @@
 
       <main class="main-pad scroll">
         <div id="projects-list" style="display:flex;flex-direction:column;gap:12px;"></div>
+        <div id="done-list" class="card hidden"></div>
       </main>
 
       <div class="footer-bar">
@@ -585,6 +586,7 @@
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>
           بروجي جديد
         </button>
+        <button type="button" class="btn-sec work-btn" style="flex:1;font-size:15px;">📝 خدمتي</button>
       </div>
     </div>
 
@@ -657,6 +659,7 @@
           سجّل استمارة كاملة (+1)
         </button>
         <button id="commit-btn" class="btn-sec">تثبيت اليوم</button>
+        <button type="button" class="btn-sec work-btn">📝 خدمتي</button>
       </div>
     </section>
 
@@ -680,6 +683,29 @@
       <div class="sheet">
         <div class="sheet-hdr"><h3 class="sheet-title">الفريق</h3><button type="button" class="icon-btn" data-close="sh-team">✕</button></div>
         <div id="team-body" class="sheet-body scroll"></div>
+      </div>
+    </div>
+
+    <div id="sh-work" class="sheet-bd">
+      <div class="sheet">
+        <div class="sheet-hdr">
+          <div><h3 class="sheet-title">📝 خدمتي</h3><p class="sub">للخلاص فقط، ما كتبدّلش الكوطا</p></div>
+          <button type="button" class="icon-btn" data-close="sh-work">✕</button>
+        </div>
+        <div class="sheet-body scroll">
+          <form id="f-work" style="display:flex;flex-direction:column;gap:10px;">
+            <div><label class="field-lbl">البروجي</label><select id="wk-proj" class="input" required></select></div>
+            <div class="grid2">
+              <div><label class="field-lbl">التاريخ</label><input id="wk-date" class="input" type="date" required /></div>
+              <div><label class="field-lbl">العدد</label><input id="wk-count" class="input" type="number" min="1" max="1000" inputmode="numeric" required /></div>
+            </div>
+            <button type="submit" class="btn-primary">سجّل</button>
+          </form>
+          <div><label class="field-lbl">الشهر</label><input id="wk-month" class="input" type="month" /></div>
+          <div id="wk-sum" style="display:flex;flex-direction:column;gap:8px;"></div>
+          <button type="button" id="wk-csv" class="btn-sec admin-only">تحميل جدول الخلاص (CSV)</button>
+          <div id="wk-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
       </div>
     </div>
 
@@ -809,6 +835,10 @@
             <span style="font-size:20px;">📊</span>
             <div><div style="font-size:14px;font-weight:700;">تحميل ملف Excel (CSV)</div><div class="sub">نفس الأعمدة اللي كتخدم بيهم</div></div>
           </button>
+          <button id="exp-done" type="button" class="menu-item admin-only">
+            <span style="font-size:20px;">✅</span>
+            <div id="exp-done-lbl" style="font-size:14px;font-weight:700;">سالينا</div>
+          </button>
           <button id="exp-rst" type="button" class="menu-item">
             <span style="font-size:20px;">🔄</span>
             <div><div style="font-size:14px;font-weight:700;">تصفير عمود Ajouté (+) فقط</div><div class="sub">مع الحفاظ على Réalisation</div></div>
@@ -856,7 +886,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
     import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
-    import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, collection, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, onSnapshot, increment } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
+    import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, collection, getDoc, setDoc, updateDoc, deleteDoc, getDocs, writeBatch, onSnapshot, increment, query, where } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 
     const fb = initializeApp({
       apiKey: "AIzaSyAVbyITdx2lLTJQ1AjrBaTZEmrM1QhPKFQ",
@@ -919,7 +949,7 @@
     const toDoc = (p) => {
       const add = {};
       p.zones.forEach(z => z.criteria.forEach(c => c.rows.forEach(r => { if (Number(r.added)) add[r.id] = Number(r.added); })));
-      return { name: String(p.name || ''), notes: String(p.notes || ''), updatedAt: p.updatedAt || Date.now(), zones: strip(p.zones), add };
+      return { done: !!p.done, doneAt: Number(p.doneAt) || 0, name: String(p.name || ''), notes: String(p.notes || ''), updatedAt: p.updatedAt || Date.now(), zones: strip(p.zones), add };
     };
     async function importProjects(list) {
       for (const p of list) run(setDoc(pref(p.id || uid('p')), toDoc(p)));
@@ -1012,6 +1042,7 @@
         let q = 0, r = 0, a = 0, ok = true;
         p.zones.forEach(z => { const s = zoneStats(z); q += s.quota; r += s.real; a += s.added; if (!s.ok) ok = false; });
         tr += r; ta += a;
+        if (p.done) return '';
         const done = r + a, reste = done - q;
         const pct = q > 0 ? Math.min(100, Math.round((done / q) * 100)) : 0;
         const rc = !q && !done ? 'var(--muted)' : (reste < 0 ? 'var(--neg)' : (reste === 0 ? 'var(--zero)' : 'var(--pos)'));
@@ -1030,6 +1061,13 @@
             <div class="progress"><div style="width:${pct}%;"></div></div>
           </div>`;
       }).join('');
+      const finished = projects.filter(p => p.done).map(p => ({ id: p.id, name: p.name, at: p.doneAt,
+        total: p.zones.reduce((n, z) => { const t = zoneStats(z); return n + t.real + t.added; }, 0) })).sort((a, b) => b.at - a.at);
+      $('done-list').classList.toggle('hidden', !finished.length);
+      $('done-list').innerHTML = `<h3 class="proj-title">✅ المشاريع المسالية (${finished.length})</h3>` + finished.map(x => `
+        <div data-open="${esc(x.id)}" style="display:flex;justify-content:space-between;gap:8px;padding-top:10px;font-size:13px;cursor:pointer;">
+          <span>${esc(x.name)}</span><span class="num">المنجز: ${x.total} • ${new Date(x.at).toLocaleDateString('fr-FR')}</span>
+        </div>`).join('');
       $('hk-proj').textContent = projects.length;
       $('hk-done').textContent = tr + ta;
       $('hk-add').textContent = `+${ta}`;
@@ -1312,9 +1350,21 @@
       if (editCid) {
         const c = z.criteria.find(x => x.id === editCid);
         if (c) {
-          c.name = name;
           const old = new Map(c.rows.map(r => [r.label.toLowerCase(), r]));
-          c.rows = labels.map(l => old.has(l.toLowerCase()) ? { ...old.get(l.toLowerCase()), label: l } : { id: uid('r'), label: l, quota: 0, real: 0, added: 0 });
+          const used = new Set();
+          const next = labels.map(l => { const r = old.get(l.toLowerCase()); if (!r || used.has(r.id)) return null; used.add(r.id); return { ...r, label: l }; });
+          // same number of options: an unmatched label is a rename of the row in the same position
+          const same = labels.length === c.rows.length;
+          next.forEach((n, i) => {
+            if (n) return;
+            const r = same && !used.has(c.rows[i].id) ? c.rows[i] : null;
+            if (r) used.add(r.id);
+            next[i] = r ? { ...r, label: labels[i] } : { id: uid('r'), label: labels[i], quota: 0, real: 0, added: 0 };
+          });
+          const lost = c.rows.filter(r => !used.has(r.id) && (r.quota || r.real || r.added));
+          if (lost.length && !confirm(`غادي يتمسحو الأرقام ديال: ${lost.map(r => r.label).join('، ')}. متأكد؟`)) return;
+          c.name = name;
+          c.rows = next;
         }
       } else {
         z.criteria.push({ id: uid('c'), name, rows: labels.map(l => ({ id: uid('r'), label: l, quota: 0, real: 0, added: 0 })) });
@@ -1324,6 +1374,7 @@
     $('cf-del').onclick = () => {
       if (!editCid) return;
       const p = getP(), z = getZ(p);
+      if (!confirm('تمسح هاد المعيار والأرقام ديالو كاملين؟')) return;
       z.criteria = z.criteria.filter(x => x.id !== editCid);
       closeS('sh-crit'); saveZones(p); toast('تم حذف المعيار');
     };
@@ -1355,7 +1406,15 @@
       toast('تحوّل Ajouté لـ Réalisation ✓', undo);
     };
 
-    $('pv-menu-btn').onclick = () => openS('sh-exp');
+    $('pv-menu-btn').onclick = () => { $('exp-done-lbl').textContent = getP()?.done ? 'رجّع البروجي خدام' : 'سالينا'; openS('sh-exp'); };
+    $('exp-done').onclick = () => {
+      const p = getP(); if (!p) return;
+      const set = (v) => run(updateDoc(pref(p.id), { done: v, doneAt: v ? Date.now() : 0, updatedAt: Date.now() }));
+      const v = !p.done;
+      set(v); closeS('sh-exp');
+      if (v) $('pv-back').click();
+      toast(v ? 'تسجّل فالمشاريع المسالية ✓' : 'رجع خدام ✓', () => set(!v));
+    };
     $('exp-wa').onclick = () => {
       const p = getP(), z = getZ(p), st = zoneStats(z);
       const lines = [`📊 *${p.name} — ${z.name}*`, `TOTAL: Q=${st.quota} | R=${st.real} | Ajouté=+${st.added} | Reste=${st.reste > 0 ? '+' + st.reste : st.reste}`, `Contrôle: ${st.ok ? 'OK ✅' : 'À VÉRIFIER ⚠️'}`, ''];
@@ -1387,18 +1446,89 @@
       toast(`تم حذف "${d.name}"`, () => run(setDoc(pref(id), data)));
     };
 
-    $('bk-out').onclick = () => { dl('quota_pro_backup.json', JSON.stringify(projects, null, 2), 'application/json'); closeS('sh-bk'); toast('تم حفظ النسخة ✓'); };
+    $('bk-out').onclick = async () => {
+      try {
+        const allLogs = [];
+        for (const p of raw) (await getDocs(collection(db, 'projects', p.id, 'logs'))).forEach(d => allLogs.push({ ...d.data(), id: d.id, pid: p.id }));
+        dl('quota_pro_backup.json', JSON.stringify({ projects: raw.map(view), work, logs: allLogs }, null, 2), 'application/json');
+        closeS('sh-bk'); toast('تم حفظ النسخة ✓');
+      } catch (e) { console.error(e); toast('ما قدرناش نصاوبو النسخة'); }
+    };
     $('bk-in').onchange = (e) => {
       const f = e.target.files?.[0]; if (!f) return;
       const fr = new FileReader();
       fr.onload = () => {
         try {
           const data = JSON.parse(String(fr.result));
-          if (!Array.isArray(data)) throw new Error();
-          importProjects(data); closeS('sh-bk'); toast('تم استرجاع البيانات ✓');
+          const list = Array.isArray(data) ? data : data.projects; // old backups were a plain list
+          if (!Array.isArray(list)) throw new Error();
+          importProjects(list);
+          (data.work || []).forEach(({ id, ...w }) => run(setDoc(doc(db, 'work', id), w)));
+          (data.logs || []).forEach(({ id, pid, ...l }) => run(setDoc(lref(pid, id), l)));
+          closeS('sh-bk'); toast('تم استرجاع البيانات ✓');
         } catch (_) { toast('ملف غير صالح'); }
       };
       fr.readAsText(f); e.target.value = '';
+    };
+
+    // ---- Personal work count (for payment), independent from quotas
+    let work = [];
+    const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+    const monthRows = () => work.filter(w => String(w.date).startsWith($('wk-month').value)).sort((a, b) => String(b.date).localeCompare(String(a.date)) || b.ts - a.ts);
+
+    function watchWork() {
+      const col = collection(db, 'work');
+      unsubs.push(onSnapshot(isAdmin ? col : query(col, where('uid', '==', me.uid)), (s) => {
+        work = s.docs.map(d => ({ ...d.data(), id: d.id }));
+        renderWork();
+      }, (e) => { console.error(e); $('wk-sum').textContent = 'ما قدرناش نقراو "خدمتي": تأكد من القواعد (' + e.code + ')'; }));
+    }
+
+    function renderWork() {
+      const rows = monthRows(), people = new Map();
+      rows.forEach(w => {
+        const p = people.get(w.uid) || { by: w.by, total: 0, projects: new Map() };
+        p.total += Number(w.count) || 0;
+        p.projects.set(w.project, (p.projects.get(w.project) || 0) + (Number(w.count) || 0));
+        people.set(w.uid, p);
+      });
+      $('wk-sum').innerHTML = [...people.values()].map(p => `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;font-weight:800;"><span>${esc(p.by)}</span><span class="num">المجموع: ${p.total}</span></div>
+          ${[...p.projects].map(([n, c]) => `<div class="sub" style="display:flex;justify-content:space-between;"><span>${esc(n)}</span><span class="num">${c}</span></div>`).join('')}
+        </div>`).join('') || '<div class="sub" style="text-align:center;">ما مسجل والو فهاد الشهر</div>';
+      $('wk-list').innerHTML = rows.map(w => `
+        <div class="log-row">
+          <div><div style="font-weight:700;">${esc(w.project)} : <span class="num">${Number(w.count) || 0}</span></div><div class="sub">${esc(w.date)}${isAdmin ? ' • ' + esc(w.by) : ''}</div></div>
+          ${isAdmin ? `<button type="button" class="badge" style="background:var(--neg-soft);color:var(--neg);" data-wd="${esc(w.id)}">مسح</button>` : ''}
+        </div>`).join('');
+      document.querySelectorAll('[data-wd]').forEach(b => b.onclick = () => { if (confirm('تمسح هاد السطر؟')) run(deleteDoc(doc(db, 'work', b.dataset.wd))); });
+    }
+
+    document.querySelectorAll('.work-btn').forEach(b => b.onclick = () => {
+      if (!raw.length) return toast('ما كاين حتى بروجي');
+      const list = raw.slice().sort((a, b) => b.updatedAt - a.updatedAt);
+      $('wk-proj').innerHTML = list.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+      $('wk-proj').value = activePid || list[0].id;
+      $('wk-date').value = today();
+      $('wk-month').value = today().slice(0, 7);
+      $('wk-count').value = '';
+      renderWork(); openS('sh-work');
+    });
+    $('wk-month').onchange = renderWork;
+    $('f-work').onsubmit = (e) => {
+      e.preventDefault();
+      const p = raw.find(x => x.id === $('wk-proj').value), n = parseInt($('wk-count').value, 10), date = $('wk-date').value;
+      if (!p || !(n >= 1 && n <= 1000) || !date) return toast('كتب عدد صحيح');
+      $('wk-month').value = date.slice(0, 7);
+      $('wk-count').value = '';
+      run(setDoc(doc(db, 'work', uid('w')), { uid: me.uid, by: me.displayName || me.email, pid: p.id, project: p.name, count: n, date, ts: Date.now() }));
+      toast('تسجّل ✓');
+    };
+    $('wk-csv').onclick = () => {
+      const cell = (v) => `"${String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
+      const lines = ['\uFEFFالسمية,البروجي,التاريخ,العدد', ...monthRows().map(w => [cell(w.by), cell(w.project), cell(w.date), Number(w.count) || 0].join(','))];
+      dl(`khdma_${$('wk-month').value}.csv`, lines.join('\n'), 'text/csv;charset=utf-8');
     };
 
     // ---- Accounts & team
@@ -1432,6 +1562,7 @@
     function start() {
       if (started) return; started = true;
       $('auth-view').classList.add('hidden');
+      watchWork();
       unsubs.push(onSnapshot(collection(db, 'projects'), (s) => {
         raw = s.docs.map(d => ({ ...d.data(), id: d.id }));
         refresh();
@@ -1490,7 +1621,7 @@
           }
         }, (e) => gate('مشكل: ' + e.code, { out: true })));
       } catch (e) {
-        gate('خاص الأنترنيت فالدخول الأول (' + (e.code || e.message) + ')', { out: true });
+        gate(e.code === 'permission-denied' ? 'Firebase رافض الدخول: تأكد من القواعد (permission-denied)' : 'خاص الأنترنيت فالدخول الأول (' + (e.code || e.message) + ')', { out: true });
       }
     });
 
