@@ -1,0 +1,1586 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#059669" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="كوطا برو" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <title>كوطا برو — Suivi des Quotas</title>
+  <style>
+    body:not(.admin) .admin-only, body:not(.admin) #new-proj-btn, body:not(.admin) #add-zone-btn, body:not(.admin) #add-crit-btn, body:not(.admin) #commit-btn, body:not(.admin) .crit-edit, body:not(.admin) .step-btn, body:not(.admin) #exp-rst, body:not(.admin) #exp-del, body:not(.admin) #backup-btn { display: none !important; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Tahoma, sans-serif;
+      background: #f3f5f8;
+      color: #0f172a;
+      overflow: hidden;
+    }
+
+    :root {
+      --bg: #f3f5f8;
+      --surface: #ffffff;
+      --surface-2: #edf0f4;
+      --border: rgba(15, 23, 42, 0.09);
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #059669;
+      --accent-ink: #ffffff;
+      --accent-soft: rgba(5, 150, 105, 0.12);
+      --neg: #dc2626;
+      --neg-soft: rgba(220, 38, 38, 0.10);
+      --zero: #059669;
+      --zero-soft: rgba(5, 150, 105, 0.12);
+      --pos: #2563eb;
+      --pos-soft: rgba(37, 99, 235, 0.10);
+      --warn: #b45309;
+      --warn-soft: rgba(245, 158, 11, 0.15);
+      --add-col: #fef9e7;
+      --glass: rgba(255, 255, 255, 0.90);
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bot: env(safe-area-inset-bottom, 0px);
+    }
+
+    [data-mode="dark"] {
+      --bg: #0a0d12;
+      --surface: #131822;
+      --surface-2: #1d2431;
+      --border: rgba(255, 255, 255, 0.09);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --accent-ink: #052e16;
+      --accent-soft: rgba(16, 185, 129, 0.16);
+      --neg: #f87171;
+      --neg-soft: rgba(248, 113, 113, 0.14);
+      --zero: #34d399;
+      --zero-soft: rgba(52, 211, 153, 0.16);
+      --pos: #60a5fa;
+      --pos-soft: rgba(96, 165, 250, 0.15);
+      --warn: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, 0.16);
+      --add-col: rgba(245, 158, 11, 0.11);
+      --glass: rgba(19, 24, 34, 0.90);
+    }
+
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+      background: var(--bg);
+      color: var(--text);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    @media (min-width: 520px) {
+      body { background: #e2e8f0; display: flex; align-items: center; justify-content: center; }
+      #app {
+        height: min(860px, 94vh);
+        border-radius: 34px;
+        border: 1px solid var(--border);
+        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.16);
+      }
+    }
+
+    button, input, textarea, select { font-family: inherit; color: inherit; }
+    button { border: none; background: none; cursor: pointer; }
+    button:active { transform: scale(0.96); }
+    input:focus, textarea:focus, select:focus { outline: none; }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    input[type="number"] { -moz-appearance: textfield; }
+
+    .hidden { display: none !important; }
+    .num { font-variant-numeric: tabular-nums; }
+    .scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    .scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .scroll::-webkit-scrollbar, .scroll-x::-webkit-scrollbar { display: none; }
+
+    .view {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+    }
+    .slide-view {
+      transform: translateX(-100%);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+      z-index: 20;
+    }
+    .slide-view.open { transform: translateX(0); opacity: 1; pointer-events: auto; }
+
+    .header {
+      padding: calc(var(--safe-top) + 12px) 16px 12px;
+      background: var(--bg);
+      flex-shrink: 0;
+    }
+    .header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .h1 { font-size: 24px; font-weight: 800; margin: 0; letter-spacing: -0.02em; }
+    .sub { font-size: 12px; color: var(--muted); margin: 2px 0 0; }
+
+    .icon-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text);
+      flex-shrink: 0;
+    }
+    .icon-btn.accent { color: var(--accent); }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 10px 8px;
+      text-align: center;
+    }
+    .kpi-val { font-size: 20px; font-weight: 800; }
+    .kpi-lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    .main-pad { flex: 1; padding: 4px 16px 24px; display: flex; flex-direction: column; gap: 12px; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 14px;
+    }
+
+    .proj-card { display: flex; flex-direction: column; gap: 10px; cursor: pointer; transition: transform 0.15s ease; }
+    .proj-card:active { transform: scale(0.98); }
+    .proj-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .proj-title { font-size: 15px; font-weight: 700; margin: 0; }
+    .proj-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    .badge {
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .badge.ok { background: var(--zero-soft); color: var(--zero); }
+    .badge.warn { background: var(--warn-soft); color: var(--warn); }
+
+    .stat4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; }
+    .stat4 > div {
+      background: var(--surface-2);
+      border-radius: 12px;
+      padding: 7px 4px;
+    }
+    .stat4 .k { font-size: 11px; color: var(--muted); }
+    .stat4 .v { font-size: 15px; font-weight: 800; margin-top: 1px; }
+    .stat4 .add { background: var(--add-col); }
+    .stat4 .add .k, .stat4 .add .v { color: var(--warn); }
+
+    .progress { width: 100%; height: 6px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+    .progress > div { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.25s ease; }
+
+    .footer-bar {
+      padding: 10px 14px calc(var(--safe-bot) + 10px);
+      background: var(--glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .btn-primary {
+      flex: 1;
+      padding: 13px 16px;
+      border-radius: 16px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-size: 15px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 8px 20px rgba(5, 150, 105, 0.26);
+    }
+    .btn-sec {
+      padding: 13px 12px;
+      border-radius: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .zone-bar {
+      padding: 8px 14px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .chip {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      flex-shrink: 0;
+    }
+    .chip.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+    .chip.dash { background: transparent; border-style: dashed; color: var(--muted); }
+
+    .proj-scroll { flex: 1; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+
+    .detail-hdr {
+      padding: calc(var(--safe-top) + 10px) 12px 10px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .back-btn { color: var(--accent); font-size: 15px; font-weight: 700; display: inline-flex; align-items: center; gap: 2px; padding: 6px 4px; }
+    .detail-title { font-size: 14px; font-weight: 800; text-align: center; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .seg {
+      display: inline-flex;
+      background: var(--surface-2);
+      border-radius: 12px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .seg button {
+      padding: 6px 12px;
+      border-radius: 9px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .seg button.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+
+    .legend { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-left: 3px; }
+
+    .crit-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      overflow: hidden;
+    }
+    .crit-box.mismatch { border-color: var(--warn); }
+    .crit-hdr {
+      padding: 9px 12px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .crit-name { font-size: 13px; font-weight: 800; }
+    .crit-edit { font-size: 12px; font-weight: 700; color: var(--accent); background: var(--surface); padding: 4px 10px; border-radius: 9px; }
+
+    .tbl-hdr, .tbl-row {
+      display: grid;
+      grid-template-columns: 1.5fr 0.7fr 0.7fr 1.15fr 0.68fr;
+      align-items: center;
+      gap: 4px;
+      padding: 7px 8px;
+      font-size: 12px;
+      text-align: center;
+    }
+    .tbl-hdr { color: var(--muted); font-weight: 700; border-bottom: 1px solid var(--border); font-size: 11px; }
+    .tbl-row { border-bottom: 1px solid var(--border); }
+    .tbl-row:last-child { border-bottom: none; }
+    .lbl-cell { text-align: right; font-weight: 600; padding-right: 4px; line-height: 1.25; word-break: break-word; }
+
+    .num-in {
+      width: 100%;
+      text-align: center;
+      padding: 6px 2px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      background: var(--surface-2);
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .num-in:focus { border-color: var(--accent); background: var(--surface); }
+
+    .stepper {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      background: var(--add-col);
+      border-radius: 10px;
+      padding: 3px;
+    }
+    .step-btn {
+      width: 25px;
+      height: 25px;
+      border-radius: 7px;
+      font-size: 15px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .step-btn.minus { background: var(--surface); color: var(--text); }
+    .step-btn.plus { background: var(--accent); color: var(--accent-ink); }
+    .step-val { min-width: 20px; text-align: center; font-weight: 800; color: var(--warn); font-size: 13px; }
+
+    .reste-pill { padding: 6px 2px; border-radius: 9px; font-weight: 800; font-size: 13px; }
+
+    .ctrl-box {
+      padding: 10px;
+      border-radius: 12px;
+      border: 1px solid var(--warn);
+      background: var(--warn-soft);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .prio-row { display: flex; align-items: center; gap: 6px; padding-top: 2px; font-size: 11px; }
+    .prio-tag {
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--neg-soft);
+      color: var(--neg);
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .add-dash-btn {
+      width: 100%;
+      padding: 11px;
+      border-radius: 16px;
+      border: 1px dashed var(--muted);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .sheet-bd {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.48);
+      display: flex;
+      align-items: flex-end;
+      z-index: 40;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .sheet-bd.open { opacity: 1; pointer-events: auto; }
+    .sheet {
+      width: 100%;
+      max-height: 88%;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      border-radius: 26px 26px 0 0;
+      display: flex;
+      flex-direction: column;
+      transform: translateY(100%);
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+      padding-bottom: var(--safe-bot);
+    }
+    .sheet-bd.open .sheet { transform: translateY(0); }
+    .sheet-hdr {
+      padding: 16px 18px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .sheet-title { font-size: 16px; font-weight: 800; margin: 0; }
+    .sheet-body { padding: 14px 18px; display: flex; flex-direction: column; gap: 12px; }
+    .sheet-ftr { padding: 12px 18px; border-top: 1px solid var(--border); display: flex; gap: 8px; flex-shrink: 0; }
+
+    .field-lbl { font-size: 12px; color: var(--muted); font-weight: 600; display: block; margin-bottom: 5px; }
+    .input {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 14px;
+    }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .chk-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: 13px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .chk-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: #059669; }
+
+    .pick-wrap { display: flex; flex-wrap: wrap; gap: 7px; }
+    .pick-btn {
+      padding: 9px 13px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .pick-btn.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+    .menu-item {
+      width: 100%;
+      padding: 13px;
+      border-radius: 16px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-align: right;
+    }
+    .menu-item.danger { background: var(--neg-soft); border-color: transparent; color: var(--neg); }
+
+    .log-row {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    #toast {
+      position: absolute;
+      bottom: calc(var(--safe-bot) + 78px);
+      left: 50%;
+      transform: translate(-50%, 16px);
+      background: #0f172a;
+      color: #ffffff;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.2s ease, opacity 0.2s ease;
+      z-index: 60;
+      box-shadow: 0 10px 26px rgba(0,0,0,0.3);
+    }
+    #toast.show { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+    #toast-undo { color: #34d399; font-weight: 800; }
+
+    .offline-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" data-mode="light">
+
+    <!-- HOME VIEW -->
+    <div id="home-view" class="view">
+      <header class="header">
+        <div class="header-row">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <h1 class="h1">كوطا برو</h1>
+              <span class="offline-pill">PWA</span>
+            </div>
+            <p class="sub">تتبّع مشاريع السُنداج والكوطا — كيخدم حتى بلا أنترنيت</p>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button id="team-btn" class="icon-btn hidden" title="الفريق" aria-label="الفريق">👥</button>
+            <button id="out-btn" class="icon-btn" title="خروج" aria-label="خروج">⎋</button>
+            <button id="backup-btn" class="icon-btn" title="حفظ / استرجاع" aria-label="حفظ البيانات">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            </button>
+            <button id="theme-btn" class="icon-btn accent" title="الوضع الليلي والنهاري" aria-label="تبديل الوضع">
+              <svg id="theme-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi"><div id="hk-proj" class="kpi-val num">0</div><div class="kpi-lbl">المشاريع</div></div>
+          <div class="kpi"><div id="hk-done" class="kpi-val num" style="color:var(--accent);">0</div><div class="kpi-lbl">المجموع المنجز</div></div>
+          <div class="kpi"><div id="hk-add" class="kpi-val num" style="color:var(--warn);">+0</div><div class="kpi-lbl">Ajouté (+)</div></div>
+        </div>
+      </header>
+
+      <main class="main-pad scroll">
+        <div id="projects-list" style="display:flex;flex-direction:column;gap:12px;"></div>
+      </main>
+
+      <div class="footer-bar">
+        <button id="new-proj-btn" class="btn-primary">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>
+          بروجي جديد
+        </button>
+        <button type="button" class="btn-sec work-btn" style="flex:1;font-size:15px;">📝 خدمتي</button>
+      </div>
+    </div>
+
+    <!-- PROJECT DETAIL VIEW -->
+    <section id="proj-view" class="view slide-view">
+      <header class="detail-hdr">
+        <button id="pv-back" class="back-btn">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 18l6-6-6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          رجوع
+        </button>
+        <div id="pv-title" class="detail-title"></div>
+        <button id="pv-menu-btn" class="icon-btn" aria-label="تصدير وخيارات">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+        </button>
+      </header>
+
+      <div class="zone-bar scroll-x">
+        <div id="zone-tabs" style="display:flex;gap:6px;"></div>
+        <button id="add-zone-btn" class="chip dash">+ منطقة</button>
+      </div>
+
+      <div class="proj-scroll scroll">
+        <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span style="font-size:12px;font-weight:800;">TOTAL</span>
+              <span id="pv-zone-name" class="badge ok"></span>
+            </div>
+            <button id="pv-ctrl" class="badge ok"></button>
+          </div>
+          <div class="stat4">
+            <div><div class="k">Quotas</div><div id="t-q" class="v num">0</div></div>
+            <div><div class="k">Réal.</div><div id="t-r" class="v num">0</div></div>
+            <div class="add"><div class="k">Ajouté+</div><div id="t-a" class="v num">0</div></div>
+            <div id="t-res-box"><div class="k">Reste</div><div id="t-res" class="v num">0</div></div>
+          </div>
+          <div id="ctrl-box" class="ctrl-box hidden"></div>
+          <div id="prio-row" class="prio-row scroll-x hidden"></div>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <div class="seg">
+            <button data-vm="table" class="vm-btn active">جدول</button>
+            <button data-vm="cards" class="vm-btn">بطاقات</button>
+            <button data-vm="log" class="vm-btn">السجل</button>
+          </div>
+          <div class="legend">
+            <span><i class="dot" style="background:var(--neg);"></i>ناقص</span>
+            <span><i class="dot" style="background:var(--zero);"></i>0</span>
+            <span><i class="dot" style="background:var(--pos);"></i>فائض</span>
+          </div>
+        </div>
+
+        <div id="v-table" style="display:flex;flex-direction:column;gap:10px;"></div>
+        <div id="v-cards" class="hidden" style="display:flex;flex-direction:column;gap:10px;"></div>
+        <div id="v-log" class="hidden" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="card">
+            <label class="field-lbl">ملاحظات البروجي</label>
+            <textarea id="pv-notes" class="input" rows="3" placeholder="تعليمات المشرف أو ملاحظات الميدان..."></textarea>
+          </div>
+          <div id="pv-log-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+
+        <button id="add-crit-btn" class="add-dash-btn">+ زيد معيار جديد (Opérateur / Marque / Ville...)</button>
+      </div>
+
+      <div class="footer-bar">
+        <button id="rec-btn" class="btn-primary">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>
+          سجّل استمارة كاملة (+1)
+        </button>
+        <button id="commit-btn" class="btn-sec">تثبيت اليوم</button>
+        <button type="button" class="btn-sec work-btn">📝 خدمتي</button>
+      </div>
+    </section>
+
+    <div id="auth-view" class="view" style="z-index:50;">
+      <div class="main-pad scroll" style="justify-content:center;">
+        <h1 class="h1">كوطا برو</h1>
+        <p id="auth-msg" class="sub">كنحلو...</p>
+        <form id="f-auth" class="card hidden" style="display:flex;flex-direction:column;gap:10px;">
+          <input id="au-name" class="input" placeholder="السمية (فالتسجيل الجديد)" />
+          <input id="au-email" class="input" type="email" required placeholder="E-mail" dir="ltr" />
+          <input id="au-pass" class="input" type="password" required minlength="6" placeholder="كلمة السر (6 حروف على الأقل)" dir="ltr" />
+          <button type="submit" class="btn-primary">دخول</button>
+          <button type="button" id="au-new" class="btn-sec">حساب جديد</button>
+          <button type="button" id="au-reset" class="sub">نسيتي كلمة السر؟</button>
+        </form>
+        <button id="au-out" class="btn-sec hidden">خروج</button>
+      </div>
+    </div>
+
+    <div id="sh-team" class="sheet-bd">
+      <div class="sheet">
+        <div class="sheet-hdr"><h3 class="sheet-title">الفريق</h3><button type="button" class="icon-btn" data-close="sh-team">✕</button></div>
+        <div id="team-body" class="sheet-body scroll"></div>
+      </div>
+    </div>
+
+    <div id="sh-work" class="sheet-bd">
+      <div class="sheet">
+        <div class="sheet-hdr">
+          <div><h3 class="sheet-title">📝 خدمتي</h3><p class="sub">للخلاص فقط، ما كتبدّلش الكوطا</p></div>
+          <button type="button" class="icon-btn" data-close="sh-work">✕</button>
+        </div>
+        <div class="sheet-body scroll">
+          <form id="f-work" style="display:flex;flex-direction:column;gap:10px;">
+            <div><label class="field-lbl">البروجي</label><select id="wk-proj" class="input" required></select></div>
+            <div class="grid2">
+              <div><label class="field-lbl">التاريخ</label><input id="wk-date" class="input" type="date" required /></div>
+              <div><label class="field-lbl">العدد</label><input id="wk-count" class="input" type="number" min="1" max="1000" inputmode="numeric" required /></div>
+            </div>
+            <button type="submit" class="btn-primary">سجّل</button>
+          </form>
+          <div><label class="field-lbl">الشهر</label><input id="wk-month" class="input" type="month" /></div>
+          <div id="wk-sum" style="display:flex;flex-direction:column;gap:8px;"></div>
+          <button type="button" id="wk-csv" class="btn-sec admin-only">تحميل جدول الخلاص (CSV)</button>
+          <div id="wk-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- NEW PROJECT SHEET -->
+    <div id="sh-new" class="sheet-bd">
+      <form id="f-new" class="sheet">
+        <div class="sheet-hdr">
+          <h3 class="sheet-title">بروجي سُنداج جديد</h3>
+          <button type="button" class="icon-btn" data-close="sh-new">✕</button>
+        </div>
+        <div class="sheet-body scroll">
+          <div>
+            <label class="field-lbl">اسم المشروع</label>
+            <input id="np-name" class="input" required placeholder="مثلاً: دراسة بنك / اتصالات / مشروبات..." />
+          </div>
+          <div class="grid2">
+            <div>
+              <label class="field-lbl">المنطقة الأولى</label>
+              <input id="np-zone" class="input" value="Urbain" placeholder="Urbain / Rural" />
+            </div>
+            <div>
+              <label class="field-lbl">قالب جاهز</label>
+              <select id="np-preset" class="input">
+                <option value="telecom">اتصالات (كامل)</option>
+                <option value="general">عام (Gender/Age/CSP)</option>
+                <option value="minimal">خفيف (Gender/Age)</option>
+              </select>
+            </div>
+          </div>
+          <label class="chk-row"><span>Gender (Female / Male)</span><input id="nc-g" type="checkbox" checked /></label>
+          <label class="chk-row"><span>Age (15-19 حتى 55-64 yrs)</span><input id="nc-a" type="checkbox" checked /></label>
+          <label class="chk-row"><span>CSP (A, B, C1, C2, DE بالدرهم)</span><input id="nc-c" type="checkbox" checked /></label>
+          <div class="card" style="padding:10px;background:var(--surface-2);display:flex;flex-direction:column;gap:8px;">
+            <label style="display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:700;">
+              <span>Opérateur (قابل للتغيير)</span>
+              <input id="nc-o" type="checkbox" checked style="width:18px;height:18px;accent-color:#059669;" />
+            </label>
+            <input id="nc-o-opts" class="input" style="background:var(--surface);font-size:12px;" value="INWI, Maroc Telecom, Orange" />
+          </div>
+          <div class="card" style="padding:10px;background:var(--surface-2);display:flex;flex-direction:column;gap:8px;">
+            <label style="display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:700;">
+              <span>Mobile plan type (قابل للتغيير)</span>
+              <input id="nc-p" type="checkbox" checked style="width:18px;height:18px;accent-color:#059669;" />
+            </label>
+            <input id="nc-p-opts" class="input" style="background:var(--surface);font-size:12px;" value="Prepaid, Postpaid, Hybrid (Flexi;Yoxo;Liberté)" />
+          </div>
+        </div>
+        <div class="sheet-ftr">
+          <button type="submit" class="btn-primary">إنشاء المشروع (من 0)</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- RECORD FULL INTERVIEW SHEET -->
+    <div id="sh-rec" class="sheet-bd">
+      <div class="sheet">
+        <div class="sheet-hdr">
+          <div>
+            <h3 class="sheet-title">سجّل استمارة كاملة (+1)</h3>
+            <p class="sub">اختار خانة فكل معيار باش يتزاد +1 فـ Ajouté</p>
+          </div>
+          <button type="button" class="icon-btn" data-close="sh-rec">✕</button>
+        </div>
+        <div id="rec-body" class="sheet-body scroll"></div>
+        <div class="sheet-ftr">
+          <button id="rec-confirm" type="button" class="btn-primary">تأكيد وإضافة (+1)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ADD / EDIT CRITERION SHEET -->
+    <div id="sh-crit" class="sheet-bd">
+      <form id="f-crit" class="sheet">
+        <div class="sheet-hdr">
+          <h3 id="crit-ttl" class="sheet-title">معيار جديد</h3>
+          <button type="button" class="icon-btn" data-close="sh-crit">✕</button>
+        </div>
+        <div class="sheet-body">
+          <div>
+            <label class="field-lbl">اسم المعيار</label>
+            <input id="cf-name" class="input" required placeholder="مثلاً: Marque، Ville، Banque..." />
+          </div>
+          <div>
+            <label class="field-lbl">الخيارات مفصولة بفاصلة (,)</label>
+            <textarea id="cf-opts" class="input" rows="3" required placeholder="خيار 1, خيار 2, خيار 3"></textarea>
+          </div>
+        </div>
+        <div class="sheet-ftr">
+          <button id="cf-del" type="button" class="btn-sec hidden" style="color:var(--neg);background:var(--neg-soft);border-color:transparent;">حذف</button>
+          <button type="submit" class="btn-primary">حفظ المعيار</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- ADD ZONE SHEET -->
+    <div id="sh-zone" class="sheet-bd">
+      <form id="f-zone" class="sheet">
+        <div class="sheet-hdr">
+          <h3 class="sheet-title">منطقة / ورقة جديدة</h3>
+          <button type="button" class="icon-btn" data-close="sh-zone">✕</button>
+        </div>
+        <div class="sheet-body">
+          <div>
+            <label class="field-lbl">اسم المنطقة (Rural / Casa / Rabat...)</label>
+            <input id="az-name" class="input" required placeholder="Rural" />
+          </div>
+        </div>
+        <div class="sheet-ftr">
+          <button type="submit" class="btn-primary">إضافة</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- EXPORT / SHARE SHEET -->
+    <div id="sh-exp" class="sheet-bd">
+      <div class="sheet">
+        <div class="sheet-hdr">
+          <h3 class="sheet-title">تصدير ومشاركة</h3>
+          <button type="button" class="icon-btn" data-close="sh-exp">✕</button>
+        </div>
+        <div class="sheet-body">
+          <button id="exp-wa" type="button" class="menu-item">
+            <span style="font-size:20px;">💬</span>
+            <div><div style="font-size:14px;font-weight:700;">نسخ تقرير واتساب</div><div class="sub">ملخص TOTAL + Ajouté + Reste + Contrôle</div></div>
+          </button>
+          <button id="exp-csv" type="button" class="menu-item">
+            <span style="font-size:20px;">📊</span>
+            <div><div style="font-size:14px;font-weight:700;">تحميل ملف Excel (CSV)</div><div class="sub">نفس الأعمدة اللي كتخدم بيهم</div></div>
+          </button>
+          <button id="exp-rst" type="button" class="menu-item">
+            <span style="font-size:20px;">🔄</span>
+            <div><div style="font-size:14px;font-weight:700;">تصفير عمود Ajouté (+) فقط</div><div class="sub">مع الحفاظ على Réalisation</div></div>
+          </button>
+          <button id="exp-del" type="button" class="menu-item danger">
+            <span style="font-size:20px;">🗑</span>
+            <div style="font-size:14px;font-weight:700;">حذف هاد البروجي</div>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- BACKUP SHEET -->
+    <div id="sh-bk" class="sheet-bd">
+      <div class="sheet">
+        <div class="sheet-hdr">
+          <h3 class="sheet-title">النسخ الاحتياطي & iPhone</h3>
+          <button type="button" class="icon-btn" data-close="sh-bk">✕</button>
+        </div>
+        <div class="sheet-body">
+          <div class="card" style="background:var(--accent-soft);border-color:transparent;font-size:12px;line-height:1.6;">
+            <strong>باش تركّبو فـ iPhone:</strong><br/>
+            1. فتح الليان من متصفح <strong>Safari</strong>.<br/>
+            2. ضغط على زر <strong>المشاركة</strong> لتحت.<br/>
+            3. اختار <strong>Add to Home Screen</strong> ← <strong>Add</strong>.
+          </div>
+          <div class="grid2">
+            <button id="bk-out" type="button" class="btn-sec" style="text-align:center;">تنزيل نسخة (JSON)</button>
+            <label class="btn-sec" style="text-align:center;cursor:pointer;">
+              استرجاع نسخة
+              <input id="bk-in" type="file" accept=".json" class="hidden" />
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOAST -->
+    <div id="toast">
+      <span id="toast-msg"></span>
+      <button id="toast-undo" class="hidden">تراجع</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
+    import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
+    import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, collection, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, onSnapshot, increment, query, where } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
+
+    const fb = initializeApp({
+      apiKey: "AIzaSyAVbyITdx2lLTJQ1AjrBaTZEmrM1QhPKFQ",
+      authDomain: "quota-pro-c1507.firebaseapp.com",
+      projectId: "quota-pro-c1507",
+      storageBucket: "quota-pro-c1507.firebasestorage.app",
+      messagingSenderId: "880605665262",
+      appId: "1:880605665262:web:9ea3a7decb5907ccda20ff"
+    });
+    const auth = getAuth(fb);
+    const db = initializeFirestore(fb, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      let had = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) location.reload(); had = true; });
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    const uid = (p = 'id') => `${p}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const $ = (id) => document.getElementById(id);
+
+    function makeCriteria(o) {
+      const list = [];
+      if (o.g) list.push({ id: uid('c'), name: 'Gender', rows: ['Female', 'Male'].map(l => ({ id: uid('r'), label: l, quota: 0, real: 0, added: 0 })) });
+      if (o.a) list.push({ id: uid('c'), name: 'Age', rows: ['15-19 yrs', '20-24 yrs', '25-34 yrs', '35-44 yrs', '45-54 yrs', '55-64 yrs'].map(l => ({ id: uid('r'), label: l, quota: 0, real: 0, added: 0 })) });
+      if (o.c) list.push({ id: uid('c'), name: 'CSP', rows: ['A (+30 000 dhs)', 'B (15 001 - 30 000 dhs)', 'C1 (7 001 - 15 000 dhs)', 'C2 (3 001 - 7 000 dhs)', 'DE (Moins de 3 000 dhs)'].map(l => ({ id: uid('r'), label: l, quota: 0, real: 0, added: 0 })) });
+      if (o.o) list.push({ id: uid('c'), name: 'Opérateur', rows: (o.oo || 'INWI, Maroc Telecom, Orange').split(',').map(x => x.trim()).filter(Boolean).map(l => ({ id: uid('r'), label: l, quota: 0, real: 0, added: 0 })) });
+      if (o.p) list.push({ id: uid('c'), name: 'Mobile plan type', rows: (o.po || 'Prepaid, Postpaid, Hybrid (Flexi;Yoxo;Liberté)').split(',').map(x => x.trim()).filter(Boolean).map(l => ({ id: uid('r'), label: l, quota: 0, real: 0, added: 0 })) });
+      return list;
+    }
+
+    const STORE = 'quota_pro_pwa_v1';
+    const MODE = 'quota_pro_pwa_mode';
+    let projects = [];
+    let mode = 'light';
+    let activePid = null;
+    let vm = 'table';
+    let editCid = null;
+    let picks = {};
+    let toastT = null;
+    let me = null, isAdmin = false, raw = [], logs = [], unsubs = [], logUnsub = null, logPid = null;
+
+    try { const m = localStorage.getItem(MODE); if (m === 'dark' || m === 'light') mode = m; } catch (_) {}
+    const saveMode = () => { try { localStorage.setItem(MODE, mode); } catch (_) {} };
+
+    // Firestore writes are queued offline: never await them in the UI.
+    const run = (promise) => promise.catch((e) => { console.error(e); toast(e.code === 'permission-denied' ? 'ما عندكش الصلاحية' : 'وقع مشكل فالحفظ'); });
+    const pref = (pid) => doc(db, 'projects', pid);
+    const lref = (pid, lid) => doc(db, 'projects', pid, 'logs', lid);
+
+    // Stored form: structure in zones (quota, real), live "added" counters in add.{rowId}
+    function view(d) {
+      return { ...d, zones: (d.zones || []).map(z => ({ ...z,
+        criteria: z.criteria.map(c => ({ ...c, rows: c.rows.map(r => ({ ...r, added: Number(d.add?.[r.id]) || 0 })) })),
+        logs: d.id === logPid ? logs.filter(l => l.zid === z.id) : [] })) };
+    }
+    const strip = (zones) => zones.map(z => ({ id: z.id, name: z.name, criteria: z.criteria.map(c => ({ id: c.id, name: c.name, rows: c.rows.map(r => ({ id: r.id, label: r.label, quota: Number(r.quota) || 0, real: Number(r.real) || 0 })) })) }));
+    const saveZones = (p) => run(updateDoc(pref(p.id), { zones: strip(p.zones), updatedAt: Date.now() }));
+    const bump = (p, rid, d) => run(updateDoc(pref(p.id), { [`add.${rid}`]: increment(d), updatedAt: Date.now() }));
+    const toDoc = (p) => {
+      const add = {};
+      p.zones.forEach(z => z.criteria.forEach(c => c.rows.forEach(r => { if (Number(r.added)) add[r.id] = Number(r.added); })));
+      return { name: String(p.name || ''), notes: String(p.notes || ''), updatedAt: p.updatedAt || Date.now(), zones: strip(p.zones), add };
+    };
+    async function importProjects(list) {
+      for (const p of list) run(setDoc(pref(p.id || uid('p')), toDoc(p)));
+    }
+
+    function refresh() {
+      projects = raw.map(view);
+      renderHome();
+      if (!activePid) return;
+      if (!getP()) { activePid = null; $('proj-view').classList.remove('open'); return; }
+      // don't redraw under someone who is typing
+      if (!document.activeElement?.matches('.num-in, #pv-notes')) renderProj();
+    }
+
+    function watchLogs(pid) {
+      if (logPid === pid) return;
+      logUnsub?.(); logs = []; logPid = pid;
+      logUnsub = onSnapshot(collection(db, 'projects', pid, 'logs'), (s) => {
+        logs = s.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => b.ts - a.ts);
+        refresh();
+      });
+    }
+
+    const getP = () => projects.find(p => p.id === activePid);
+    const zoneSel = {};
+    const getZ = (p) => { if (!p || !p.zones.length) return null; p.activeZoneIdx = Math.min(zoneSel[p.id] || 0, p.zones.length - 1); return p.zones[p.activeZoneIdx]; };
+    const openS = (id) => $(id).classList.add('open');
+    const closeS = (id) => $(id).classList.remove('open');
+
+    function toast(msg, undo = null) {
+      $('toast-msg').textContent = msg;
+      const ub = $('toast-undo');
+      if (undo) { ub.classList.remove('hidden'); ub.onclick = () => { undo(); $('toast').classList.remove('show'); }; }
+      else { ub.classList.add('hidden'); ub.onclick = null; }
+      $('toast').classList.add('show');
+      clearTimeout(toastT);
+      toastT = setTimeout(() => $('toast').classList.remove('show'), undo ? 4000 : 2100);
+    }
+
+    function applyMode() {
+      $('app').dataset.mode = mode;
+      $('theme-icon').innerHTML = mode === 'dark'
+        ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" stroke-linecap="round"/>'
+        : '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', mode === 'dark' ? '#0a0d12' : '#059669');
+    }
+
+    function rel(ts) {
+      const m = Math.floor(Math.max(0, Date.now() - ts) / 60000);
+      if (m < 1) return 'الآن';
+      if (m < 60) return `منذ ${m} د`;
+      const h = Math.floor(m / 60);
+      if (h < 24) return `منذ ${h} س`;
+      return `منذ ${Math.floor(h / 24)} يوم`;
+    }
+
+    const sumC = (c) => c.rows.reduce((a, r) => ({
+      quota: a.quota + (Number(r.quota) || 0),
+      real: a.real + (Number(r.real) || 0),
+      added: a.added + (Number(r.added) || 0)
+    }), { quota: 0, real: 0, added: 0 });
+
+    function zoneStats(z) {
+      if (!z || !z.criteria.length) return { quota: 0, real: 0, added: 0, reste: 0, ok: true, issues: [] };
+      const sums = z.criteria.map(c => ({ name: c.name, ...sumC(c) }));
+      const b = sums[0];
+      const issues = [];
+      for (let i = 1; i < sums.length; i++) {
+        const s = sums[i], d = [];
+        if (s.quota !== b.quota) d.push(`Quotas=${s.quota} (بدل ${b.quota})`);
+        if (s.real !== b.real) d.push(`Réal.=${s.real} (بدل ${b.real})`);
+        if (s.added !== b.added) d.push(`Ajouté=${s.added} (بدل ${b.added})`);
+        if (d.length) issues.push(`<strong>${esc(s.name)}:</strong> ${d.join('، ')}`);
+      }
+      return { quota: b.quota, real: b.real, added: b.added, reste: b.real + b.added - b.quota, ok: !issues.length, issues };
+    }
+
+    function rMeta(r) {
+      const val = (Number(r.real) || 0) + (Number(r.added) || 0) - (Number(r.quota) || 0);
+      if (!r.quota && !r.real && !r.added) return { val: 0, txt: '0', color: 'var(--muted)', bg: 'transparent' };
+      if (val < 0) return { val, txt: `${val}`, color: 'var(--neg)', bg: 'var(--neg-soft)' };
+      if (val === 0) return { val, txt: '0', color: 'var(--zero)', bg: 'var(--zero-soft)' };
+      return { val, txt: `+${val}`, color: 'var(--pos)', bg: 'var(--pos-soft)' };
+    }
+
+    function renderHome() {
+      let tr = 0, ta = 0;
+      const html = projects.slice().sort((a, b) => b.updatedAt - a.updatedAt).map(p => {
+        let q = 0, r = 0, a = 0, ok = true;
+        p.zones.forEach(z => { const s = zoneStats(z); q += s.quota; r += s.real; a += s.added; if (!s.ok) ok = false; });
+        tr += r; ta += a;
+        const done = r + a, reste = done - q;
+        const pct = q > 0 ? Math.min(100, Math.round((done / q) * 100)) : 0;
+        const rc = !q && !done ? 'var(--muted)' : (reste < 0 ? 'var(--neg)' : (reste === 0 ? 'var(--zero)' : 'var(--pos)'));
+        return `
+          <div class="card proj-card" data-open="${p.id}">
+            <div class="proj-top">
+              <div><h3 class="proj-title">${esc(p.name)}</h3><div class="proj-meta">${p.zones.map(z => esc(z.name)).join(' • ')} • ${rel(p.updatedAt)}</div></div>
+              <span class="badge ${ok ? 'ok' : 'warn'}">${ok ? 'OK ✓' : 'À VÉRIFIER'}</span>
+            </div>
+            <div class="stat4">
+              <div><div class="k">Quotas</div><div class="v num">${q}</div></div>
+              <div><div class="k">Réal.</div><div class="v num">${r}</div></div>
+              <div class="add"><div class="k">Ajouté+</div><div class="v num">${a}</div></div>
+              <div><div class="k">Reste</div><div class="v num" style="color:${rc};">${reste > 0 ? '+' + reste : reste}</div></div>
+            </div>
+            <div class="progress"><div style="width:${pct}%;"></div></div>
+          </div>`;
+      }).join('');
+      $('hk-proj').textContent = projects.length;
+      $('hk-done').textContent = tr + ta;
+      $('hk-add').textContent = `+${ta}`;
+      $('projects-list').innerHTML = html || `<div class="sub" style="text-align:center;padding:36px 0;">ما كاين حتى بروجي. اضغط على "بروجي جديد".</div>`;
+      document.querySelectorAll('[data-open]').forEach(el => el.onclick = () => {
+        activePid = el.dataset.open;
+        vm = 'table';
+        watchLogs(activePid);
+        renderProj();
+        $('proj-view').classList.add('open');
+      });
+    }
+
+    function renderProj() {
+      const p = getP(); if (!p) return;
+      const z = getZ(p); if (!z) return;
+      $('pv-title').textContent = p.name;
+      $('pv-zone-name').textContent = z.name;
+      $('zone-tabs').innerHTML = p.zones.map((zn, i) => `<button class="chip ${i === p.activeZoneIdx ? 'active' : ''}" data-zi="${i}">${esc(zn.name)}</button>`).join('');
+      document.querySelectorAll('[data-zi]').forEach(b => b.onclick = () => { zoneSel[p.id] = Number(b.dataset.zi); renderProj(); });
+
+      const st = zoneStats(z);
+      $('t-q').textContent = st.quota;
+      $('t-r').textContent = st.real;
+      $('t-a').textContent = st.added;
+      const emptyAll = !st.quota && !st.real && !st.added;
+      $('t-res').textContent = st.reste > 0 ? `+${st.reste}` : st.reste;
+      $('t-res').style.color = emptyAll ? 'var(--muted)' : (st.reste < 0 ? 'var(--neg)' : (st.reste === 0 ? 'var(--zero)' : 'var(--pos)'));
+      $('t-res-box').style.background = emptyAll ? 'var(--surface-2)' : (st.reste < 0 ? 'var(--neg-soft)' : (st.reste === 0 ? 'var(--zero-soft)' : 'var(--pos-soft)'));
+
+      const cb = $('pv-ctrl');
+      cb.className = `badge ${st.ok ? 'ok' : 'warn'}`;
+      cb.textContent = st.ok ? 'Contrôle: OK ✓' : 'À VÉRIFIER ⚠';
+      if (st.ok) $('ctrl-box').classList.add('hidden');
+      else $('ctrl-box').innerHTML = `<strong>المجموع ما متطابقش:</strong><br/>` + st.issues.map(x => `• ${x}`).join('<br/>');
+
+      const urgent = [];
+      z.criteria.forEach(c => c.rows.forEach(r => {
+        const v = (Number(r.real) || 0) + (Number(r.added) || 0) - (Number(r.quota) || 0);
+        if (v < 0) urgent.push({ label: r.label, v });
+      }));
+      urgent.sort((a, b) => a.v - b.v);
+      const pr = $('prio-row');
+      if (urgent.length) {
+        pr.classList.remove('hidden');
+        pr.innerHTML = `<span style="color:var(--muted);font-weight:700;flex-shrink:0;">ركّز على:</span>` + urgent.slice(0, 4).map(u => `<span class="prio-tag num">${esc(u.label)} (${u.v})</span>`).join('');
+      } else pr.classList.add('hidden');
+
+      document.querySelectorAll('.vm-btn').forEach(b => b.classList.toggle('active', b.dataset.vm === vm));
+      $('v-table').classList.toggle('hidden', vm !== 'table');
+      $('v-cards').classList.toggle('hidden', vm !== 'cards');
+      $('v-log').classList.toggle('hidden', vm !== 'log');
+
+      if (vm === 'table') renderTable(z, st);
+      if (vm === 'cards') renderCards(z);
+      if (vm === 'log') renderLog(p, z);
+    }
+
+    function renderTable(z, base) {
+      $('v-table').innerHTML = z.criteria.map((c, idx) => {
+        const cs = sumC(c);
+        const mm = idx > 0 && (cs.quota !== base.quota || cs.real !== base.real || cs.added !== base.added);
+        return `
+          <div class="crit-box ${mm ? 'mismatch' : ''}">
+            <div class="crit-hdr">
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span class="crit-name">${esc(c.name)}</span>
+                <span class="num" style="font-size:11px;color:${mm ? 'var(--warn)' : 'var(--muted)'};">${cs.real + cs.added}/${cs.quota}${mm ? ' ⚠' : ''}</span>
+              </div>
+              <button class="crit-edit" data-ec="${c.id}">تعديل</button>
+            </div>
+            <div class="tbl-hdr">
+              <div style="text-align:right;padding-right:4px;">Catégorie</div>
+              <div>Quotas</div><div>Réal.</div><div style="color:var(--warn);">Ajouté+</div><div>Reste</div>
+            </div>
+            ${c.rows.map(r => {
+              const m = rMeta(r);
+              return `
+                <div class="tbl-row">
+                  <div class="lbl-cell">${esc(r.label)}</div>
+                  <div><input type="number" min="0" class="num-in num" data-en="${c.id}::${r.id}::quota" value="${r.quota}" /></div>
+                  <div><input type="number" min="0" class="num-in num" data-en="${c.id}::${r.id}::real" value="${r.real}" /></div>
+                  <div class="stepper">
+                    <button class="step-btn minus" data-st="${c.id}::${r.id}::-1">−</button>
+                    <span class="step-val num">${r.added}</span>
+                    <button class="step-btn plus" data-st="${c.id}::${r.id}::1">+</button>
+                  </div>
+                  <div class="reste-pill num" style="color:${m.color};background:${m.bg};">${m.txt}</div>
+                </div>`;
+            }).join('')}
+          </div>`;
+      }).join('');
+      bindRows($('v-table'), z);
+    }
+
+    function renderCards(z) {
+      $('v-cards').innerHTML = z.criteria.map(c => `
+        <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <span class="crit-name">${esc(c.name)}</span>
+            <button class="crit-edit" data-ec="${c.id}">تعديل</button>
+          </div>
+          ${c.rows.map(r => {
+            const m = rMeta(r);
+            const done = (Number(r.real) || 0) + (Number(r.added) || 0);
+            const pct = r.quota > 0 ? Math.min(100, Math.round((done / r.quota) * 100)) : 0;
+            return `
+              <div style="background:var(--surface-2);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:6px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <div>
+                    <div style="font-size:13px;font-weight:700;">${esc(r.label)}</div>
+                    <div class="num" style="font-size:12px;color:var(--muted);">${done}/${r.quota} • <span style="color:${m.color};font-weight:800;">Reste ${m.txt}</span></div>
+                  </div>
+                  <div style="display:flex;gap:6px;">
+                    <button class="step-btn minus" style="width:32px;height:32px;" data-st="${c.id}::${r.id}::-1">−</button>
+                    <button class="step-btn plus" style="width:36px;height:32px;" data-st="${c.id}::${r.id}::1">+1</button>
+                  </div>
+                </div>
+                <div class="progress"><div style="width:${pct}%;background:${m.color};"></div></div>
+              </div>`;
+          }).join('')}
+        </div>`).join('');
+      bindRows($('v-cards'), z);
+    }
+
+    function bindRows(wrap, z) {
+      wrap.querySelectorAll('[data-ec]').forEach(b => b.onclick = () => openCrit(b.dataset.ec));
+      wrap.querySelectorAll('[data-st]').forEach(b => b.onclick = () => {
+        const [cid, rid, d] = b.dataset.st.split('::');
+        const r = z.criteria.find(x => x.id === cid)?.rows.find(x => x.id === rid);
+        if (!r || (Number(d) < 0 && r.added <= 0)) return;
+        bump(getP(), r.id, Number(d));
+      });
+      if (!isAdmin) wrap.querySelectorAll('[data-en]').forEach(i => i.readOnly = true);
+      wrap.querySelectorAll('[data-en]').forEach(inp => inp.onchange = () => {
+        const [cid, rid, f] = inp.dataset.en.split('::');
+        const r = z.criteria.find(x => x.id === cid)?.rows.find(x => x.id === rid);
+        if (!r) return;
+        r[f] = Math.max(0, parseInt(inp.value, 10) || 0);
+        saveZones(getP()); inp.blur();
+      });
+    }
+
+    function renderLog(p, z) {
+      $('pv-notes').value = p.notes || '';
+      $('pv-notes').readOnly = !isAdmin;
+      $('pv-log-list').innerHTML = z.logs.length
+        ? z.logs.map((l, i) => `
+          <div class="log-row">
+            <div><div style="font-weight:700;">#${z.logs.length - i} — ${esc(l.summary)}</div><div class="sub">${esc(l.by)} • ${rel(l.ts)}${l.committed ? ' • مثبتة ✓' : ''}</div></div>
+            ${!l.committed && (isAdmin || l.uid === me.uid) ? `<button class="badge" style="background:var(--neg-soft);color:var(--neg);" data-ul="${esc(l.id)}">إلغاء</button>` : ''}
+          </div>`).join('')
+        : `<div class="sub" style="text-align:center;padding:24px 0;">مازال ما تسجلات حتى استمارة</div>`;
+      document.querySelectorAll('[data-ul]').forEach(b => b.onclick = () => {
+        const l = z.logs.find(x => x.id === b.dataset.ul); if (!l) return;
+        const batch = writeBatch(db), upd = { updatedAt: Date.now() };
+        (l.picks || []).forEach(rid => upd[`add.${rid}`] = increment(-1));
+        batch.update(pref(p.id), upd);
+        batch.delete(lref(p.id, l.id));
+        run(batch.commit()); toast('تم إلغاء الاستمارة');
+      });
+    }
+
+    function openCrit(cid = null) {
+      editCid = cid;
+      const c = cid ? getZ(getP()).criteria.find(x => x.id === cid) : null;
+      $('crit-ttl').textContent = c ? `تعديل: ${c.name}` : 'معيار جديد';
+      $('cf-name').value = c ? c.name : '';
+      $('cf-opts').value = c ? c.rows.map(r => r.label).join(', ') : '';
+      $('cf-del').classList.toggle('hidden', !c);
+      openS('sh-crit');
+    }
+
+    function openRec() {
+      const z = getZ(getP()); if (!z) return;
+      picks = {};
+      $('rec-body').innerHTML = z.criteria.map(c => `
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <div class="field-lbl" style="margin:0;">${esc(c.name)}</div>
+          <div class="pick-wrap">
+            ${c.rows.map(r => {
+              const m = rMeta(r);
+              return `<button type="button" class="pick-btn" data-pk="${c.id}::${r.id}">${esc(r.label)} <span class="num" data-rc="${m.color}" style="color:${m.color};">(${m.txt})</span></button>`;
+            }).join('')}
+          </div>
+        </div>`).join('');
+      document.querySelectorAll('[data-pk]').forEach(b => b.onclick = () => {
+        const [cid, rid] = b.dataset.pk.split('::');
+        picks[cid] = picks[cid] === rid ? null : rid;
+        document.querySelectorAll(`[data-pk^="${cid}::"]`).forEach(s => {
+          const on = picks[cid] === s.dataset.pk.split('::')[1];
+          s.classList.toggle('active', on);
+          const sp = s.querySelector('span');
+          if (sp) sp.style.color = on ? 'var(--accent-ink)' : sp.dataset.rc;
+        });
+      });
+      openS('sh-rec');
+    }
+
+    function dl(name, content, type) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([content], { type }));
+      a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 500);
+    }
+
+    // Wiring
+    $('theme-btn').onclick = () => { mode = mode === 'dark' ? 'light' : 'dark'; saveMode(); applyMode(); };
+    $('new-proj-btn').onclick = () => openS('sh-new');
+    $('backup-btn').onclick = () => openS('sh-bk');
+    document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => closeS(b.dataset.close));
+    document.querySelectorAll('.sheet-bd').forEach(bd => bd.onclick = (e) => { if (e.target === bd) bd.classList.remove('open'); });
+
+    $('np-preset').onchange = (e) => {
+      const v = e.target.value;
+      $('nc-g').checked = true; $('nc-a').checked = true;
+      $('nc-c').checked = v !== 'minimal';
+      $('nc-o').checked = v === 'telecom';
+      $('nc-p').checked = v === 'telecom';
+    };
+
+    $('f-new').onsubmit = (e) => {
+      e.preventDefault();
+      const name = $('np-name').value.trim();
+      const zn = $('np-zone').value.trim() || 'Urbain';
+      const criteria = makeCriteria({ g: $('nc-g').checked, a: $('nc-a').checked, c: $('nc-c').checked, o: $('nc-o').checked, oo: $('nc-o-opts').value, p: $('nc-p').checked, po: $('nc-p-opts').value });
+      if (!criteria.length) return toast('اختار معيار واحد على الأقل');
+      const p = { id: uid('p'), name, updatedAt: Date.now(), notes: '', activeZoneIdx: 0, zones: [{ id: uid('z'), name: zn, criteria, logs: [] }] };
+      run(setDoc(pref(p.id), toDoc(p))); closeS('sh-new'); e.target.reset();
+      $('np-zone').value = 'Urbain';
+      $('nc-o-opts').value = 'INWI, Maroc Telecom, Orange';
+      $('nc-p-opts').value = 'Prepaid, Postpaid, Hybrid (Flexi;Yoxo;Liberté)';
+      activePid = p.id; vm = 'table'; watchLogs(p.id); refresh(); $('proj-view').classList.add('open');
+      toast('تم إنشاء المشروع ✓');
+    };
+
+    $('pv-back').onclick = () => { activePid = null; $('proj-view').classList.remove('open'); renderHome(); };
+    $('pv-ctrl').onclick = () => { if ($('ctrl-box').innerHTML.trim()) $('ctrl-box').classList.toggle('hidden'); };
+    document.querySelectorAll('.vm-btn').forEach(b => b.onclick = () => { vm = b.dataset.vm; renderProj(); });
+    $('pv-notes').onchange = (e) => { const p = getP(); if (p && isAdmin) run(updateDoc(pref(p.id), { notes: e.target.value, updatedAt: Date.now() })); };
+
+    $('add-zone-btn').onclick = () => {
+      const p = getP(); if (!p) return;
+      $('az-name').value = p.zones.some(z => z.name.toLowerCase() === 'rural') ? `منطقة ${p.zones.length + 1}` : 'Rural';
+      openS('sh-zone');
+    };
+    $('f-zone').onsubmit = (e) => {
+      e.preventDefault();
+      const p = getP(), nm = $('az-name').value.trim(); if (!p || !nm) return;
+      const tpl = getZ(p);
+      p.zones.push({ id: uid('z'), name: nm, criteria: tpl.criteria.map(c => ({ id: uid('c'), name: c.name, rows: c.rows.map(r => ({ id: uid('r'), label: r.label, quota: 0, real: 0, added: 0 })) })), logs: [] });
+      zoneSel[p.id] = p.zones.length - 1;
+      closeS('sh-zone'); saveZones(p); toast(`تزادت "${nm}" ✓`);
+    };
+
+    $('rec-btn').onclick = openRec;
+    $('rec-confirm').onclick = () => {
+      const p = getP(), z = getZ(p), pk = [], lbls = [];
+      z.criteria.forEach(c => {
+        const rid = picks[c.id]; if (!rid) return;
+        const r = c.rows.find(x => x.id === rid);
+        if (r) { pk.push(rid); lbls.push(r.label); }
+      });
+      if (!pk.length) return toast('اختار خانة واحدة على الأقل');
+      const batch = writeBatch(db), upd = { updatedAt: Date.now() };
+      pk.forEach(rid => upd[`add.${rid}`] = increment(1));
+      batch.update(pref(p.id), upd);
+      batch.set(lref(p.id, uid('l')), { zid: z.id, summary: lbls.join(' • '), picks: pk, ts: Date.now(), uid: me.uid, by: me.displayName || me.email, committed: false });
+      run(batch.commit()); closeS('sh-rec'); toast('تسجّلات الاستمارة (+1) ✓');
+    };
+
+    $('add-crit-btn').onclick = () => openCrit(null);
+    $('f-crit').onsubmit = (e) => {
+      e.preventDefault();
+      const p = getP(), z = getZ(p);
+      const name = $('cf-name').value.trim();
+      const labels = $('cf-opts').value.split(',').map(x => x.trim()).filter(Boolean);
+      if (!name || !labels.length) return;
+      if (editCid) {
+        const c = z.criteria.find(x => x.id === editCid);
+        if (c) {
+          c.name = name;
+          const old = new Map(c.rows.map(r => [r.label.toLowerCase(), r]));
+          c.rows = labels.map(l => old.has(l.toLowerCase()) ? { ...old.get(l.toLowerCase()), label: l } : { id: uid('r'), label: l, quota: 0, real: 0, added: 0 });
+        }
+      } else {
+        z.criteria.push({ id: uid('c'), name, rows: labels.map(l => ({ id: uid('r'), label: l, quota: 0, real: 0, added: 0 })) });
+      }
+      closeS('sh-crit'); saveZones(p); toast('تم حفظ المعيار ✓');
+    };
+    $('cf-del').onclick = () => {
+      if (!editCid) return;
+      const p = getP(), z = getZ(p);
+      z.criteria = z.criteria.filter(x => x.id !== editCid);
+      closeS('sh-crit'); saveZones(p); toast('تم حذف المعيار');
+    };
+
+    // Move (or clear) the current Ajouté of a zone. Uses increments so +1s still in transit are kept.
+    function settle(p, z, keep) {
+      const moved = [];
+      z.criteria.forEach(c => c.rows.forEach(r => { if (r.added) moved.push([r.id, r.added]); }));
+      const ids = z.logs.filter(l => !l.committed).map(l => l.id).slice(0, 400);
+      const apply = (sign) => {
+        const zones = strip(projects.find(x => x.id === p.id).zones);
+        const upd = { updatedAt: Date.now() };
+        if (keep) zones.find(x => x.id === z.id).criteria.forEach(c => c.rows.forEach(r => { const m = moved.find(x => x[0] === r.id); if (m) r.real += sign * m[1]; }));
+        upd.zones = zones;
+        moved.forEach(([rid, n]) => upd[`add.${rid}`] = increment(-sign * n));
+        const batch = writeBatch(db);
+        batch.update(pref(p.id), upd);
+        ids.forEach(id => batch.update(lref(p.id, id), { committed: sign === 1 }));
+        run(batch.commit());
+      };
+      apply(1);
+      return () => apply(-1);
+    }
+
+    $('commit-btn').onclick = () => {
+      const p = getP(), z = getZ(p);
+      if (!z.criteria.some(c => c.rows.some(r => r.added > 0))) return toast('عمود Ajouté (+) خاوي');
+      const undo = settle(p, z, true);
+      toast('تحوّل Ajouté لـ Réalisation ✓', undo);
+    };
+
+    $('pv-menu-btn').onclick = () => openS('sh-exp');
+    $('exp-wa').onclick = () => {
+      const p = getP(), z = getZ(p), st = zoneStats(z);
+      const lines = [`📊 *${p.name} — ${z.name}*`, `TOTAL: Q=${st.quota} | R=${st.real} | Ajouté=+${st.added} | Reste=${st.reste > 0 ? '+' + st.reste : st.reste}`, `Contrôle: ${st.ok ? 'OK ✅' : 'À VÉRIFIER ⚠️'}`, ''];
+      z.criteria.forEach(c => {
+        lines.push(`*${c.name}:*`);
+        c.rows.forEach(r => { const m = rMeta(r); lines.push(`• ${r.label}: ${r.real}+${r.added}/${r.quota} (${m.txt})`); });
+        lines.push('');
+      });
+      closeS('sh-exp');
+      if (navigator.clipboard) navigator.clipboard.writeText(lines.join('\n').trim()).then(() => toast('تنسخ تقرير الواتساب! ✓')).catch(() => toast('تعذر النسخ'));
+    };
+    $('exp-csv').onclick = () => {
+      const p = getP(), z = getZ(p), st = zoneStats(z);
+      const rows = ['\uFEFFCritère,Catégorie,Quotas,Realisation,Ajouté (+),Reste', `TOTAL,${z.name},${st.quota},${st.real},${st.added},${st.reste}`];
+      z.criteria.forEach(c => c.rows.forEach(r => rows.push(`"${c.name}","${r.label}",${r.quota},${r.real},${r.added},${r.real + r.added - r.quota}`)));
+      rows.push(`Contrôle,${st.ok ? 'OK' : 'À VÉRIFIER'},,,,`);
+      dl(`${p.name}_${z.name}.csv`, rows.join('\n'), 'text/csv;charset=utf-8');
+      closeS('sh-exp'); toast('تم تحميل CSV ✓');
+    };
+    $('exp-rst').onclick = () => {
+      const p = getP(), undo = settle(p, getZ(p), false);
+      closeS('sh-exp'); toast('تم تصفير Ajouté (+)', undo);
+    };
+    $('exp-del').onclick = () => {
+      const d = raw.find(x => x.id === activePid); if (!d) return;
+      const { id, ...data } = d;
+      closeS('sh-exp'); activePid = null; $('proj-view').classList.remove('open');
+      run(deleteDoc(pref(id)));
+      toast(`تم حذف "${d.name}"`, () => run(setDoc(pref(id), data)));
+    };
+
+    $('bk-out').onclick = () => { dl('quota_pro_backup.json', JSON.stringify(projects, null, 2), 'application/json'); closeS('sh-bk'); toast('تم حفظ النسخة ✓'); };
+    $('bk-in').onchange = (e) => {
+      const f = e.target.files?.[0]; if (!f) return;
+      const fr = new FileReader();
+      fr.onload = () => {
+        try {
+          const data = JSON.parse(String(fr.result));
+          if (!Array.isArray(data)) throw new Error();
+          importProjects(data); closeS('sh-bk'); toast('تم استرجاع البيانات ✓');
+        } catch (_) { toast('ملف غير صالح'); }
+      };
+      fr.readAsText(f); e.target.value = '';
+    };
+
+    // ---- Personal work count (for payment), independent from quotas
+    let work = [];
+    const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+    const monthRows = () => work.filter(w => String(w.date).startsWith($('wk-month').value)).sort((a, b) => String(b.date).localeCompare(String(a.date)) || b.ts - a.ts);
+
+    function watchWork() {
+      const col = collection(db, 'work');
+      unsubs.push(onSnapshot(isAdmin ? col : query(col, where('uid', '==', me.uid)), (s) => {
+        work = s.docs.map(d => ({ ...d.data(), id: d.id }));
+        renderWork();
+      }, (e) => { console.error(e); $('wk-sum').textContent = 'ما قدرناش نقراو "خدمتي": تأكد من القواعد (' + e.code + ')'; }));
+    }
+
+    function renderWork() {
+      const rows = monthRows(), people = new Map();
+      rows.forEach(w => {
+        const p = people.get(w.uid) || { by: w.by, total: 0, projects: new Map() };
+        p.total += Number(w.count) || 0;
+        p.projects.set(w.project, (p.projects.get(w.project) || 0) + (Number(w.count) || 0));
+        people.set(w.uid, p);
+      });
+      $('wk-sum').innerHTML = [...people.values()].map(p => `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;font-weight:800;"><span>${esc(p.by)}</span><span class="num">المجموع: ${p.total}</span></div>
+          ${[...p.projects].map(([n, c]) => `<div class="sub" style="display:flex;justify-content:space-between;"><span>${esc(n)}</span><span class="num">${c}</span></div>`).join('')}
+        </div>`).join('') || '<div class="sub" style="text-align:center;">ما مسجل والو فهاد الشهر</div>';
+      $('wk-list').innerHTML = rows.map(w => `
+        <div class="log-row">
+          <div><div style="font-weight:700;">${esc(w.project)} : <span class="num">${Number(w.count) || 0}</span></div><div class="sub">${esc(w.date)}${isAdmin ? ' • ' + esc(w.by) : ''}</div></div>
+          <button type="button" class="badge" style="background:var(--neg-soft);color:var(--neg);" data-wd="${esc(w.id)}">مسح</button>
+        </div>`).join('');
+      document.querySelectorAll('[data-wd]').forEach(b => b.onclick = () => { if (confirm('تمسح هاد السطر؟')) run(deleteDoc(doc(db, 'work', b.dataset.wd))); });
+    }
+
+    document.querySelectorAll('.work-btn').forEach(b => b.onclick = () => {
+      if (!raw.length) return toast('ما كاين حتى بروجي');
+      const list = raw.slice().sort((a, b) => b.updatedAt - a.updatedAt);
+      $('wk-proj').innerHTML = list.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+      $('wk-proj').value = activePid || list[0].id;
+      $('wk-date').value = today();
+      $('wk-month').value = today().slice(0, 7);
+      $('wk-count').value = '';
+      renderWork(); openS('sh-work');
+    });
+    $('wk-month').onchange = renderWork;
+    $('f-work').onsubmit = (e) => {
+      e.preventDefault();
+      const p = raw.find(x => x.id === $('wk-proj').value), n = parseInt($('wk-count').value, 10), date = $('wk-date').value;
+      if (!p || !(n >= 1 && n <= 1000) || !date) return toast('كتب عدد صحيح');
+      $('wk-month').value = date.slice(0, 7);
+      $('wk-count').value = '';
+      run(setDoc(doc(db, 'work', uid('w')), { uid: me.uid, by: me.displayName || me.email, pid: p.id, project: p.name, count: n, date, ts: Date.now() }));
+      toast('تسجّل ✓');
+    };
+    $('wk-csv').onclick = () => {
+      const cell = (v) => `"${String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
+      const lines = ['\uFEFFالسمية,البروجي,التاريخ,العدد', ...monthRows().map(w => [cell(w.by), cell(w.project), cell(w.date), Number(w.count) || 0].join(','))];
+      dl(`khdma_${$('wk-month').value}.csv`, lines.join('\n'), 'text/csv;charset=utf-8');
+    };
+
+    // ---- Accounts & team
+    const gate = (msg, { form = false, out = false } = {}) => {
+      $('auth-view').classList.remove('hidden');
+      $('auth-msg').textContent = msg;
+      $('f-auth').classList.toggle('hidden', !form);
+      $('au-out').classList.toggle('hidden', !out);
+    };
+    const AUTH_ERR = { 'auth/invalid-credential': 'E-mail ولا كلمة السر غالطين', 'auth/email-already-in-use': 'هاد E-mail مسجل من قبل', 'auth/weak-password': 'كلمة السر قصيرة', 'auth/network-request-failed': 'ما كاينش الأنترنيت', 'auth/invalid-email': 'E-mail ما صحيحش' };
+    const authFail = (e) => { $('auth-msg').textContent = AUTH_ERR[e.code] || e.code; };
+    let newName = '';
+    $('f-auth').onsubmit = (e) => { e.preventDefault(); signInWithEmailAndPassword(auth, $('au-email').value.trim(), $('au-pass').value).catch(authFail); };
+    $('au-new').onclick = async () => {
+      if (!$('f-auth').reportValidity()) return;
+      newName = $('au-name').value.trim();
+      if (!newName) { $('auth-msg').textContent = 'كتب السمية ديالك'; return; }
+      try {
+        const { user } = await createUserWithEmailAndPassword(auth, $('au-email').value.trim(), $('au-pass').value);
+        await updateProfile(user, { displayName: newName });
+      } catch (err) { authFail(err); }
+    };
+    $('au-reset').onclick = () => {
+      const m = $('au-email').value.trim();
+      if (!m) { $('auth-msg').textContent = 'كتب E-mail ديالك هو الأول'; return; }
+      sendPasswordResetEmail(auth, m).then(() => $('auth-msg').textContent = 'صيفطنا ليك رابط فالإيمايل').catch(authFail);
+    };
+    $('au-out').onclick = $('out-btn').onclick = () => signOut(auth).then(() => location.reload());
+
+    let started = false;
+    function start() {
+      if (started) return; started = true;
+      $('auth-view').classList.add('hidden');
+      watchWork();
+      unsubs.push(onSnapshot(collection(db, 'projects'), (s) => {
+        raw = s.docs.map(d => ({ ...d.data(), id: d.id }));
+        refresh();
+      }, (e) => gate('ما قدرناش نقراو المعطيات (' + e.code + ')', { out: true })));
+    }
+
+    function watchTeam() {
+      $('team-btn').classList.remove('hidden');
+      unsubs.push(onSnapshot(collection(db, 'members'), (s) => {
+        const list = s.docs.map(d => ({ ...d.data(), id: d.id }));
+        const n = list.filter(m => !m.approved).length;
+        $('team-btn').textContent = n ? `👥${n}` : '👥';
+        $('team-body').innerHTML = list.length ? list.map(m => `
+          <div class="log-row">
+            <div><div style="font-weight:700;">${esc(m.name)}</div><div class="sub">${esc(m.email)}</div></div>
+            <button class="badge ${m.approved ? 'warn' : 'ok'}" data-mid="${esc(m.id)}" data-ok="${m.approved ? 0 : 1}">${m.approved ? 'توقيف' : 'قبول'}</button>
+          </div>`).join('') : '<div class="sub">مازال ما تسجل حتى واحد</div>';
+        document.querySelectorAll('[data-mid]').forEach(b => b.onclick = () => run(updateDoc(doc(db, 'members', b.dataset.mid), { approved: b.dataset.ok === '1' })));
+      }));
+    }
+    $('team-btn').onclick = () => openS('sh-team');
+
+    onAuthStateChanged(auth, async (user) => {
+      me = user;
+      if (!user) return gate('دخل بالحساب ديالك', { form: true });
+      gate('كنحلو...', { out: true });
+      try {
+        const aref = doc(db, 'meta', 'admin');
+        let a = await getDoc(aref);
+        if (!a.exists()) {
+          // The very first account becomes the supervisor; rules refuse any later attempt.
+          try { await setDoc(aref, { uid: user.uid }); } catch (_) {}
+          a = await getDoc(aref);
+        }
+        isAdmin = a.data()?.uid === user.uid;
+        document.body.classList.toggle('admin', isAdmin);
+        if (isAdmin) {
+          watchTeam(); start();
+          // one-time upload of the data this phone had in the old offline version
+          let old = null;
+          try { if (!localStorage.getItem(STORE + '_moved')) old = JSON.parse(localStorage.getItem(STORE)); } catch (_) {}
+          if (Array.isArray(old) && old.length && confirm(`بغيتي تطلع ${old.length} بروجي اللي فهاد التيليفون للأنترنيت؟`)) {
+            importProjects(old); localStorage.setItem(STORE + '_moved', '1');
+          }
+          return;
+        }
+        const mref = doc(db, 'members', user.uid);
+        let asked = false;
+        unsubs.push(onSnapshot(mref, (m) => {
+          if (m.exists() && m.data().approved) return start();
+          if (started) return location.reload();
+          gate('الحساب ديالك كيتسنى القبول ديال المسؤول.', { out: true });
+          if (!m.exists() && !m.metadata.fromCache && !asked) {
+            asked = true;
+            run(setDoc(mref, { name: newName || user.displayName || user.email, email: user.email, approved: false }));
+          }
+        }, (e) => gate('مشكل: ' + e.code, { out: true })));
+      } catch (e) {
+        gate(e.code === 'permission-denied' ? 'Firebase رافض الدخول: تأكد من القواعد (permission-denied)' : 'خاص الأنترنيت فالدخول الأول (' + (e.code || e.message) + ')', { out: true });
+      }
+    });
+
+    applyMode();
+  </script>
+</body>
+</html>
